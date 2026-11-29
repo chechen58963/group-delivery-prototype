@@ -11,6 +11,8 @@ import {initialOrderWish,selectWishStore} from './discoverySelection'
 import './discovery-selection.css'
 export default function OrderWishEditor({close, choices}:{close:()=>void; choices?:MenuStore[]}){
  const d=useMenuDiscovery(),s=useSharedDelivery()
+ // Search-provided choices stay narrowed to their matching stores and menu IDs.
+ // A menu still needs an explicit choice in the photo-based picker.
  const stores = choices ?? d.catalog
  const [wish,setWish]=useState<OrderWish>(()=>initialOrderWish(stores,d.intent,!!choices))
  const [choosingStore,setChoosingStore]=useState(()=>!wish.store)

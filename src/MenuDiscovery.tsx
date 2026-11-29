@@ -99,6 +99,7 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
     if (saved) {
       const planned = deliveryWindow(saved.deliveryDay, saved.deliveryClock)?.start
       if (planned && new Date(saved.deadline).getTime() >= planned.getTime()) {
+        // Keep the corrected recruitment cutoff and restore the saved place-pin confirmation.
         return restorePickupConfirmation({ ...saved, deadline: recruitmentDeadline(planned) })
       }
       return restorePickupConfirmation(saved)

@@ -153,7 +153,11 @@ export function LiveExplore({ push, compact = false }: { push: Navigate; compact
         </div>}
       </>}
       <button className="bv-create-prompt" onClick={() => push('create')}><span><b>찾는 가게가 없나요?</b><small>내가 먼저 함께 주문할 배프를 모아보세요</small></span><Icon name="plus" size={23} /></button>
-    </section><aside className="bv-how-it-works"><span className="bv-eyebrow">배프와 주문하기</span><h2>커피 한 잔도<br />부담 없이.</h2><ol>{[['먹고 싶은 메뉴 담기', '근처 모집에서 내 메뉴를 골라요'], ['배달비 나누기', '내 메뉴값과 나눈 배달비를 결제해요'], ['가까운 곳에서 받기', '약속한 장소에서 내 음식을 받아요']].map(([title, text], i) => <li key={title}><i>{i + 1}</i><span><b>{title}</b><small>{text}</small></span></li>)}</ol><p>조금 걷고, 함께 아끼는<br />우리 동네 주문 습관.</p></aside></div>
+    </section><aside className="bv-how-it-works"><span className="bv-eyebrow">배프와 주문하기</span><h2>커피 한 잔도<br />부담 없이.</h2><ol>{[
+      ['먹고 싶은 메뉴 담기', '근처 모집에서 내 메뉴를 골라요'],
+      ['배달비 나누기', '내 메뉴값과 나눈 배달비를 결제해요'],
+      ['가까운 곳에서 받기', '약속한 장소에서 내 음식을 받아요'],
+    ].map(([title, text], i) => <li key={title}><i>{i + 1}</i><span><b>{title}</b><small>{text}</small></span></li>)}</ol><p>조금 걷고, 함께 아끼는<br />우리 동네 주문 습관.</p></aside></div>
     <section className="live-store-preview"><div className="bv-section-title"><h2>가게부터 골라볼까요?</h2><button className="bv-text-button" onClick={() => push('create')}>모두 보기<Icon name="chevron" size={15} /></button></div><div className="live-brand-grid">{matchingStores.map(c => <button key={c.store_name} onClick={() => setStore(c)}><StoreBrand name={c.store_name} fallback={<Icon name="bag" size={30} />} /><b>{displayStoreName(c.store_name)}</b><small>메뉴 {c.menus.length}개</small></button>)}</div>{!matchingStores.length && <p className="baef-muted">검색 조건에 맞는 가게가 없어요.</p>}</section>
     <div className="bv-preferences-link"><button onClick={() => openPreferences()}><Icon name="bell" size={21} /><span><b>{d.suggestionsReady?'내 메뉴·타협 범위 설정':d.intent ? '관심 메뉴 알림을 기다리고 있어요' : '아직 뭘 먹을지 고민된다면?'}</b><small>먹고 싶은 메뉴가 겹치면 알려드려요</small></span><Icon name="chevron" size={17} /></button></div>
     {d.error && <p className="baef-error" role="alert">{d.error}</p>}

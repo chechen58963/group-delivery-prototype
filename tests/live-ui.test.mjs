@@ -100,7 +100,7 @@ test('search includes catalogue menu names and category filters apply to real ro
   discovery.browseCategory = 'burger'
   assert.doesNotMatch(render(LiveExplore), /모집 상세/)
 })
-test('an empty room search offers its exact catalogue item but waits for an explicit menu choice', () => {
+test('an empty room search keeps its exact catalogue item available for explicit selection', () => {
   reset()
   shared.posts = []
   const burgers = {store_name:'맘스터치 충남대점',menu_key:'burger',goal_amount:12000,menus:[
@@ -118,6 +118,7 @@ test('an empty room search offers its exact catalogue item but waits for an expl
   assert.match(editor, /name="wish-menu" value="7"/)
   assert.doesNotMatch(editor, /name="wish-menu"[^>]*checked=/)
   assert.match(editor, /disabled=""[^>]*>지금 주문할 조합 찾기/)
+  assert.match(editor, /싸이버거/)
   assert.doesNotMatch(editor, /불싸이버거|이디야커피/)
   shared.session = null
   assert.match(render(LiveExplore), /싸이버거 같이 먹을 사람 찾기/)

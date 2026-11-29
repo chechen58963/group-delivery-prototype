@@ -45,3 +45,5 @@ node tests/checkout-ux-db.mjs
 SQL은 앱을 빌드할 때 자동 적용되지 않습니다. 기존 프로젝트에 모집·주문 시간 기준을 반영할 경우 [`supabase/ORDER-TIMING.md`](supabase/ORDER-TIMING.md)의 적용 조건과 실행 순서를 확인합니다. 개별 결제와 알림 삭제는 `supabase/APPLY-PLATFORM-CHECKOUT.sql`에서 정의합니다. 이 SQL은 주문 조합 제안과 리더 보상 업데이트가 적용된 스키마를 기준으로 검사합니다.
 
 결제 대기·확인 요청과 최근 환불액 안내는 [`supabase/CHECKOUT-UX.md`](supabase/CHECKOUT-UX.md)에 적용 순서와 검사 범위를 정리했습니다.
+
+회원·주문·후기·포인트는 기존 Supabase 프로젝트를 사용합니다. 모집 마감과 주문 예정 시각을 동기화하려면 주문 시간 업데이트 이후 `supabase/APPLY-RECRUITMENT-SCHEDULE.sql`을 한 번 적용합니다.
