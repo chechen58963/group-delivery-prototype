@@ -6,7 +6,7 @@ export function orderNextStep({role,application,phase,count,virtualLeader=false,
   if(phase==='cancelled')return {title:'취소·환불 내역을 확인해 주세요',description:platform?'취소한 주문의 결제·환불 내역을 확인해 주세요.':'송금한 금액이 있다면 환불 진행 상황을 확인해 주세요.',action:'환불 현황 보기',route:'payment'}
   if(phase==='completed')return {title:'함께한 배프에게 후기를 남겨 주세요',description:'모든 참가자가 음식 수령을 확인했어요.',action:'거래 마무리하기',route:'complete'}
   if(phase==='arrived')return {title:'음식을 받았다면 수령을 확인해 주세요',description:'음식이 준비됐다는 안내를 확인하고 장소에서 내 메뉴를 받아요.',action:'내 음식 수령 확인',route:'receipt'}
-  if(phase==='ordered'||phase==='delivering')return {title:phase==='ordered'?'주문을 마쳤어요':'음식이 배달 중이에요',description:role==='leader'?'배달 진행 상황을 확인하고 도착을 알려 주세요.':'채팅에서 수령 장소와 도착 예상 안내를 확인해 주세요.',action:'배달·수령 장소 확인',route:'delivery'}
+  if(phase==='ordered'||phase==='delivering')return {title:phase==='ordered'?'주문을 마쳤어요':'음식이 배달 중이에요',description:platform?(role==='leader'?'가게의 진행 상황을 확인해요. 음식이 도착하면 수령 가능 안내를 보내 주세요.':'가게의 진행 상황과 수령 장소를 확인해 주세요.'):role==='leader'?'배달 진행 상황을 확인하고 도착을 알려 주세요.':'채팅에서 수령 장소와 도착 예상 안내를 확인해 주세요.',action:'배달·수령 장소 확인',route:'delivery'}
   if(platform&&phase==='payment')return {title:'내 주문 금액을 결제해 주세요',description:'리더와 참가자가 모두 결제하면 배프가 가게에 주문을 전달해요.',action:'내 금액 결제하기',route:'payment'}
   if(virtualLeader&&phase==='payment')return {title:'메뉴 준비가 끝났어요',description:'가상 리더와 주문 진행을 이어가 주세요.',action:'주문 진행하기',route:'payment'}
   if(phase==='payment')return role==='leader'?{title:'입금을 확인하고 배달앱에서 주문해 주세요',description:'모든 참가자의 입금 확인 후 리더가 최종 주문을 진행해요.',action:'입금 현황 확인',route:'payment'}:{title:'내 주문 금액을 리더에게 송금해 주세요',description:'계좌와 금액을 확인해 송금하면 리더가 입금을 확인하고 주문해요.',action:'내 송금액·계좌 확인',route:'payment'}

@@ -1,3 +1,4 @@
+import {platformRefundChanged} from './checkoutFeedback'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { orderChangeNotice } from './orderChangeNotice'
 import { supabase } from './supabase'
@@ -7,9 +8,9 @@ import {orderActionRequest} from './orderActionRequest'
 
 export type OrderPhase='menu'|'payment'|'ordered'|'delivering'|'arrived'|'completed'|'cancelled'
 export type OrderState={checkout_mode?:'leader_transfer'|'platform';platform_submitted_at?:string|null;platform_accepted_at?:string|null;planned_order_at?:string|null;delivery_eta_start?:string|null;delivery_eta_end?:string|null;post_id:string;phase:OrderPhase;meeting:string;meeting_time:string|null;meeting_lat:number|null;meeting_lng:number|null;bank:string;account:string;holder:string;leader_ready:boolean;coupon_funding?:'platform'|'leader';nearby_requester:string|null;nearby_address:string|null;nearby_agreed:boolean;arrived_at:string|null;updated_at:string;pickup_mode?:'meet'|'contactless';pickup_proposer?:string|null;pickup_agreed_by?:string[];pickup_note?:string;pickup_dropped_at?:string|null}
-export type OrderPerson={platform_paid_at?:string|null;platform_payment_method?:string|null;platform_refunded_at?:string|null;pickup_notice_seen_at?:string|null;post_id:string;user_id:string;food_total:number;fee:number;coupon_discount:number;claimed_amount:number;confirmed_amount:number;refunded_amount:number;refund_due:number;refund_sent:boolean;transfer_review_pending?:boolean;received_at:string|null;late_reported:boolean;late_ack:boolean;latitude:number|null;longitude:number|null}
-type PersonNoticeSnapshot=Pick<OrderPerson,'post_id'|'user_id'|'claimed_amount'|'confirmed_amount'|'received_at'>
-const personNoticeSnapshot=(p:PersonNoticeSnapshot):PersonNoticeSnapshot=>({post_id:p.post_id,user_id:p.user_id,claimed_amount:p.claimed_amount,confirmed_amount:p.confirmed_amount,received_at:p.received_at})
+export type OrderPerson={platform_refund_amount?:number;platform_paid_at?:string|null;platform_payment_method?:string|null;platform_refunded_at?:string|null;pickup_notice_seen_at?:string|null;post_id:string;user_id:string;food_total:number;fee:number;coupon_discount:number;claimed_amount:number;confirmed_amount:number;refunded_amount:number;refund_due:number;refund_sent:boolean;transfer_review_pending?:boolean;received_at:string|null;late_reported:boolean;late_ack:boolean;latitude:number|null;longitude:number|null}
+type PersonNoticeSnapshot=Pick<OrderPerson,'post_id'|'user_id'|'claimed_amount'|'confirmed_amount'|'received_at'|'refunded_amount'|'platform_refunded_at'>
+const personNoticeSnapshot=(p:PersonNoticeSnapshot):PersonNoticeSnapshot=>({post_id:p.post_id,user_id:p.user_id,claimed_amount:p.claimed_amount,confirmed_amount:p.confirmed_amount,received_at:p.received_at,refunded_amount:p.refunded_amount,platform_refunded_at:p.platform_refunded_at})
 export type Reputation={user_id:string;rating:number|null;review_count:number;trades:number}
 export type OrderReview={id:string;post_id:string;reviewer_id:string;subject_id:string;stars:number;comment:string;created_at:string}
 export type OrderReport={id:string;post_id:string;reporter_id:string;subject_id:string;reason:string;detail:string;status:'pending'|'confirmed'|'dismissed';resolution:string|null}
@@ -64,6 +65,7 @@ function useLifecycleState(){
         if(seenPeople.current)for(const person of nextPeople){
           const before=seenPeople.current.find(p=>p.post_id===person.post_id&&p.user_id===person.user_id),post=postsRef.current.find(p=>p.id===person.post_id)
           if(!before||!post)continue
+          if(person.user_id===uid&&next.find(v=>v.post_id===post.id)?.checkout_mode==='platform'&&platformRefundChanged(before,person))s.addNotification(post,next.find(v=>v.post_id===post.id)?.phase==='cancelled'?'주문이 취소되어 기존 결제 금액을 환불했어요.':'참가 인원이 바뀌어 기존 결제를 환불했어요. 취소·환불 내역을 확인해 주세요.','payment',`refund:${uid}:${person.platform_refunded_at}`)
           if(person.user_id===uid&&person.confirmed_amount>before.confirmed_amount)s.addNotification(post,next.find(v=>v.post_id===post.id)?.checkout_mode==='platform'?'내 결제가 완료됐어요. 모두 결제하면 가게에 주문을 전달해요.':'리더가 내 입금을 확인했어요. 주문 진행을 확인해 주세요.','payment',`confirmed:${uid}:${person.confirmed_amount}:${Date.now()}`)
           if(post.owner_id===uid&&person.user_id!==uid&&person.claimed_amount>before.claimed_amount)s.addNotification(post,next.find(v=>v.post_id===post.id)?.checkout_mode==='platform'?`${s.nickname(person.user_id)}님이 결제를 마쳤어요.`:`${s.nickname(person.user_id)}님이 송금을 표시했어요. 계좌의 입금을 확인해 주세요.`,'payment',`claimed:${person.user_id}:${person.claimed_amount}:${Date.now()}`)
           if(person.user_id!==uid&&!before.received_at&&person.received_at)s.addNotification(post,`${s.nickname(person.user_id)}님이 음식 수령을 확인했어요.`,'receipt',`received:${person.user_id}:${person.received_at}`)

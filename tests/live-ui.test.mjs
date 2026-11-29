@@ -19,7 +19,7 @@ const mocks = {
   './SharedDelivery': { useSharedDelivery: () => shared },
   './MenuDiscoveryContext': { useMenuDiscovery: () => discovery, FOOD_CHOICES: [{ id: 'coffee', name: '커피' }, { id: 'burger', name: '햄버거' }, { id: 'sandwich', name: '샌드위치' }], areaName: () => '충남대 정문', money: n => n.toLocaleString('ko-KR') + '원', formatWindow: () => '오늘 18:00' },
   './MenuDiscovery': { LocationChoice: placeholder('위치 설정'), StoreSheet: placeholder('메뉴 선택'), BasketEditor: placeholder('메뉴 편집'), SmallIcon: placeholder('아이콘') },
-  './WalkingRewards': { WalkingRewardDetails: placeholder('이동 포인트'), WalkingRewardWallet: placeholder('포인트 지갑'), WalkingRewardReceipt: placeholder('수령 포인트') },
+  './WalkingRewards': { WalkingRewardDetails: placeholder('이동 포인트'), WalkingRewardWallet: placeholder('포인트 지갑'), WalkingRewardReceipt: placeholder('수령 포인트'), WalkingReceiptAction: placeholder('내 음식 수령 완료') },
   './AppPreferences': { usePreferences: () => ({ currentLocation: {} }) },
   './RecruitmentProgress': { default: placeholder('모집 진행') },
 }
@@ -48,9 +48,9 @@ mocks['./DeliveryLifecycle'] = { ...helpers, useDeliveryLifecycle: () => lifecyc
 const { LiveExplore, LiveOrders, LiveStorePicker } = load('LiveDiscovery.tsx')
 const { OrderMenu, OrderPayment, OrderReceipt } = load('OrderScreens.tsx')
 const {default:OrderSuggestionsPanel}=load('OrderSuggestionsPanel.tsx')
-const {suggestionDraft}=load('orderSuggestions.ts')
+const {suggestionDraft,findWishStores}=load('orderSuggestions.ts')
 const {default:OrderWishEditor}=load('OrderWishEditor.tsx')
-const {MenuAlerts}=load('MenuDiscovery.tsx')
+const {MenuAlerts,StoreSheet:ActualStoreSheet}=load('MenuDiscovery.tsx')
 const render = component => renderToStaticMarkup(React.createElement(component, { push() {}, pop() {} }))
 function reset() {
   const raw = { id: 'room-1', owner_id: 'leader', restaurant: '이디야커피 충대정문점', category: '카페', status: 'open', member_count: 1, max_members: 2, delivery_fee: 3000, min_order: 8000, meeting: '정문 벤치', deadline: '2026-12-01T09:00:00Z', pickup_lat: 36.3621, pickup_lng: 127.3444 }
@@ -99,6 +99,51 @@ test('search includes catalogue menu names and category filters apply to real ro
   assert.match(render(LiveExplore), /모집 상세/)
   discovery.browseCategory = 'burger'
   assert.doesNotMatch(render(LiveExplore), /모집 상세/)
+})
+test('an empty room search offers its exact catalogue item but waits for an explicit menu choice', () => {
+  reset()
+  shared.posts = []
+  const burgers = {store_name:'맘스터치 충남대점',menu_key:'burger',goal_amount:12000,menus:[
+    {id:1,name:'불싸이버거',price:5100},{id:7,name:'싸이버거',price:4900},
+  ]}
+  discovery.catalog.push(burgers)
+  discovery.search = '싸이버거'
+  assert.match(render(LiveExplore), /싸이버거 같이 먹을 사람 찾기/)
+  discovery.intent = {wish_store:discovery.catalog[0].store_name, wish_menu_id:1}
+  const choices = findWishStores(discovery.catalog, {query:discovery.search, category:'all'})
+  assert.deepEqual(choices.map(c => c.menus.map(m => m.id)), [[7]])
+  const editor = renderToStaticMarkup(React.createElement(OrderWishEditor, {choices,close(){}}))
+  assert.match(editor, /baef-wish-store-summary/)
+  assert.match(editor, />맘스터치</)
+  assert.match(editor, /name="wish-menu" value="7"/)
+  assert.doesNotMatch(editor, /name="wish-menu"[^>]*checked=/)
+  assert.match(editor, /disabled=""[^>]*>지금 주문할 조합 찾기/)
+  assert.doesNotMatch(editor, /불싸이버거|이디야커피/)
+  shared.session = null
+  assert.match(render(LiveExplore), /싸이버거 같이 먹을 사람 찾기/)
+  discovery.search = '없는 메뉴'
+  assert.match(render(LiveExplore), /다른 메뉴로 배프 찾기/)
+})
+test('ambiguous searches ask for a matching store and respect the active category', () => {
+  reset()
+  discovery.catalog.push({...discovery.catalog[0],store_name:'빽다방 충남대점'})
+  const choices = findWishStores(discovery.catalog, {query:' 카페 아메리카노 ',category:'coffee'})
+  const html = renderToStaticMarkup(React.createElement(OrderWishEditor, {choices,close(){}}))
+  assert.match(html, /먹고 싶은 가게를 골라 주세요/)
+  assert.match(html, /빽다방/)
+  assert.doesNotMatch(html, /name="wish-store"[^>]*checked=/)
+  assert.deepEqual(findWishStores(discovery.catalog, {query:'아메리카노',category:'burger'}), [])
+})
+test('recruitment cards show the pickup landmark without the visitor sharing a location', () => {
+  reset()
+  discovery.matchLocation = null
+  assert.match(render(LiveExplore), /수령 · 정문 벤치/)
+  shared.session = null
+  shared.rawPosts[0].meeting = '지도에 표시된 공개 수령점'
+  assert.match(render(LiveExplore), /수령 · 충남대 정문/)
+  shared.rawPosts[0].pickup_lat = null
+  shared.rawPosts[0].meeting = ''
+  assert.match(render(LiveExplore), /수령 · 참가 후 장소 조율/)
 })
 test('full rooms are not advertised as available to join', () => {
   reset()
@@ -249,6 +294,7 @@ test('a proposal seeds a reviewable two-person draft and rejects stale menu pric
  assert.equal(draft.maxMembers,2);assert.equal(draft.fee,'3000');assert.equal(draft.meeting,'충남대 정문')
  assert.equal(Object.values(draft.quantities).reduce((a,b)=>a+b,0),1)
  assert.deepEqual(draft.publicPoint,{lat:36.3621,lng:127.3444})
+ assert.ok(Date.parse(draft.deadline)>Date.now() && Date.parse(draft.deadline)<Date.parse(offer.starts_at))
  offer.my_item.price=1;assert.equal(suggestionDraft(offer,discovery.catalog),null)
 })
 
@@ -257,15 +303,47 @@ test('preference editor exposes the three flexibility levels and a time-limited 
  const html=render(OrderWishEditor)
  assert.match(html,/꼭 이 가게·메뉴/);assert.match(html,/다른 가게도 괜찮아요/);assert.match(html,/비슷한 메뉴도 괜찮아요/)
  assert.match(html,/15분 동안 유효/);assert.match(html,/지금 주문할 조합 찾기/)
- assert.match(html,/카페 아메리카노/)
+ assert.match(html,/이디야커피/)
+ assert.doesNotMatch(html,/name="wish-store"[^>]*checked=/)
+ assert.match(html,/disabled=""[^>]*>지금 주문할 조합 찾기/)
 })
 
 test('store labels show only franchise names while preference values retain catalogue keys',()=>{
  reset();const html=render(LiveStorePicker)
  assert.match(html,/>이디야커피</);assert.doesNotMatch(html,/충대정문점/)
  const editor=render(OrderWishEditor)
- assert.match(editor,/<option[^>]*value="이디야커피 충대정문점"[^>]*>이디야커피<\/option>/)
+ assert.match(editor,/<input[^>]*name="wish-store"[^>]*value="이디야커피 충대정문점"/)
+ assert.match(editor,/>이디야커피<\/b>/)
+ assert.doesNotMatch(editor,/>이디야커피 충대정문점</)
  assert.equal(shared.rawPosts[0].restaurant,'이디야커피 충대정문점')
+})
+
+test('a saved wish restores its actual menu alongside the matching logo and photograph',()=>{
+ reset();discovery.intent={wish_store:discovery.catalog[0].store_name,wish_menu_id:1,wish_quantity:2}
+ const html=render(OrderWishEditor)
+ assert.match(html,/name="wish-menu" checked="" value="1"/)
+ assert.match(html,/선택한 메뉴 · 카페 아메리카노/)
+ assert.match(html,/\/images\/brands\/ediya.gif/)
+ assert.match(html,/카페 아메리카노 사진 크게 보기/)
+ assert.match(html,/type="number"[^>]*value="2"/)
+})
+
+test('store-first recruitment cards reveal the place, distance, schedule and my delivery share',()=>{
+ reset();shared.posts[0].leaderName='주문친구'
+ shared.rawPosts[0].deadline=new Date(Date.now()+600000).toISOString()
+ shared.rawPosts[0].note=JSON.stringify({starts_at:new Date(Date.now()+1200000).toISOString()})
+ const props={store:discovery.catalog[0],close(){},push(){}}
+ let html=renderToStaticMarkup(React.createElement(ActualStoreSheet,props))
+ assert.match(html,/주문친구 · 1\/2명/)
+ assert.match(html,/수령 · 정문 벤치/)
+ assert.match(html,/직선 약 0m/)
+ assert.match(html,/주문 예정 ·/)
+ assert.match(html,/내 예상 배달비 1,500원/)
+ assert.match(html,/참가할 메뉴 고르기/)
+ shared.rawPosts[0].pickup_lat+=.02;discovery.browseRange='near'
+ html=renderToStaticMarkup(React.createElement(ActualStoreSheet,props))
+ assert.doesNotMatch(html,/주문친구 · 1\/2명/)
+ assert.match(html,/400m 이내에 참가할 수 있는 모집이 없어요/)
 })
 
 
@@ -294,7 +372,7 @@ test('a paid platform participant waits without another pay button',()=>{
 test('a withdrawn platform participant sees their refund without payment or manual bank controls',()=>{
   preparePayment();lifecycle.state.checkout_mode='platform'
   lifecycle.members=lifecycle.members.filter(m=>m.user_id!=='me')
-  lifecycle.mine.refunded_amount=5700;lifecycle.mine.platform_refunded_at='2026-11-24T06:00:00Z'
+  lifecycle.mine.refunded_amount=5700;lifecycle.mine.platform_refund_amount=5700;lifecycle.mine.platform_refunded_at='2026-11-24T06:00:00Z'
   const html=render(OrderPayment)
   assert.match(html,/5,700원 환불 완료/)
   assert.doesNotMatch(html,/결제하기|송금했어요|환불을 보냈어요|계좌번호/)

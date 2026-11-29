@@ -32,3 +32,8 @@
 .platform-merchant-card details { border-top: 1px solid var(--baef-line); margin-top: 20px; padding-top: 16px; font-size: 13px; }
 .platform-merchant-card summary { cursor: pointer; font-weight: 600; }
 .platform-merchant-card .platform-receipt-line { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 1.7; margin: 14px 0; }
+.platform-wait-panel, .platform-change-notice { margin: 20px 0; padding: 18px; border: 1px solid var(--baef-line); border-radius: 12px; font-size: 13px; line-height: 1.7; }
+.platform-wait-panel p, .platform-change-notice p { margin: 8px 0 0; }
+.platform-wait-panel .baef-button { margin: 14px 0 10px; }
+.platform-change-notice { background: var(--baef-field); }
+.platform-change-notice b { display: block; font-size: 14px; }

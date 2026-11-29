@@ -23,7 +23,7 @@ export type MenuIntent = { wish_store?:string|null;wish_menu_id?:number|null;wis
 export type MenuMatch = { store_name: string; people_count: number }
 export type MenuNotification = { id: string; kind: 'menu_match' | 'group_invite'; payload: { stores: string[]; area: string; max_walk_m?: number; post_id?: string; starts_at?: string; ends_at?: string }; created_at: string; expires_at: string; read_at: string | null }
 export type Basket = { post_id: string; user_id: string; items: SavedMenuItem[]; total: number }
-export type StoreDraft={quantities:MenuQuantities;goal:string;maxMembers:number;fee:string;meeting:string;note:string;deliveryDay:string;deliveryClock:string;deadline:string;publicPoint:MatchLocation|null}
+export type StoreDraft={quantities:MenuQuantities;goal:string;maxMembers:number;fee:string;meeting:string;note:string;deliveryDay:string;deliveryClock:string;deadline:string;publicPoint:MatchLocation|null;pickupConfirmation?:{name:string;lat:number;lng:number}}
 export type RecruitmentProgress={post_id:string;food_total:number;selected_people:number}
 type SavedDiscovery={menus?:string[];stores?:string[];selectionDate?:string;hour?:number;area?:string;search?:string;category?:string;view?:'list'|'map';tab?:'groups'|'stores';sort?:'recent'|'near';range?:'near'|'all';scroll?:number;drafts?:[string,StoreDraft][]}
 const preferenceKey=(owner:string)=>`baef-discovery-v2:${owner}`

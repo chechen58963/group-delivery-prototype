@@ -7,7 +7,7 @@ Supabase SQL Editor에서 `APPLY-VIRTUAL-USERS-GPS.sql` **전체**를 실행합�
 - 일반 둘러보기 목록에 커피·버거·샌드위치 가상 리더의 방을 표시합니다. 기존 거리·검색·카테고리 필터를 따릅니다.
 - 새로 만든 실제 회원의 방에는 6초 간격으로 최대 3명의 가상 유저가 신청합니다. 실제 리더가 수락해야 참가하며, 정원을 초과하지 않습니다.
 - 신청자 관리에서 자동 신청을 끌 수 있습니다. 이미 수락한 가상 참가자는 유지합니다.
-- 가상 리더는 신청을 수락하고, 실제 참가자가 메뉴를 담으면 주문 준비를 진행합니다. 이 방의 주문 화면은 계좌 송금 대신 주문 진행 버튼을 제공합니다.
+- 가상 리더는 신청을 수락하고, 실제 참가자가 메뉴를 담으면 주문 준비를 진행합니다. 개별 결제 방식에서는 가상 참가자의 결제만 자동 처리되며, 실제 참가자는 자신의 금액을 직접 확인하고 결제 버튼을 눌러야 합니다. 기존 가상 리더 송금 방식의 방은 주문 진행 버튼을 사용합니다.
 - 가상 인물의 메뉴·준비·수령·제안 동의만 자동 처리합니다. 실제 참가자의 동의, 송금, 환불 확인, 수령을 대신하지 않습니다.
 - 가상 계정은 `gd_actor_identities`에만 존재합니다. `auth.users`에 가짜 이메일/비밀번호를 넣지 않습니다. 실제 회원의 인증·회원가입·계정 삭제 연결은 유지합니다.
 - 업데이트의 기존 RLS와 쓰기 제한은 유지합니다. 가상 인물 생성 함수는 일반 회원이 직접 호출할 수 없습니다.
@@ -25,10 +25,6 @@ Supabase SQL Editor에서 `APPLY-VIRTUAL-USERS-GPS.sql` **전체**를 실행합�
 
 ## 검사
 
-```powershell
-node --test tests/workflow.test.mjs tests/campus.test.mjs tests/live-ui.test.mjs tests/preferences.test.mjs tests/gps-walk.test.mjs
-npm install --prefix .tmp-db-check @electric-sql/pglite@0.3.14 --no-package-lock --no-audit --no-fund
-node tests/virtual-gps-db.mjs
-```
+[README의 로컬 검사](../README.md#검사)에서 필요한 도구 설치와 DB 검사 명령을 확인할 수 있습니다.
 
 DB 검사는 임시 PostgreSQL에서 기존 마이그레이션과 새 SQL을 실행합니다. 권한, 정상 회원가입, 가상 참가 승인·정원, 가상 리더 진행, 실제 송금/환불 보존, 비대면 수령 동의, 근처 수령 0m, GPS 범위와 중복 적립, 재실행 보존을 검사합니다. 실제 Supabase Auth나 실제 모바일 GPS를 대체하는 검사는 아닙니다.

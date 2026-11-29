@@ -1,5 +1,5 @@
 import {displayStoreName} from './storeNames'
-import { lazy, Suspense, createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 import { useSharedDelivery } from './SharedDelivery'
 import { useDeliveryLifecycle } from './DeliveryLifecycle'
@@ -68,7 +68,33 @@ export function WalkingRewardDetails(){
   const status=w.gps.record?.post===o.selectedId&&w.gps.recording?'GPS 기록 중':reward?`${walkDistance(reward.meters)} 누적${reward.points>0?` · +${reward.points}P`:''}`:o.mine?.received_at?'수령 완료':'GPS 자동 기록'
   return <details className="baef-info-details baef-walk-details"><summary><span>이번 모임 포인트</span><small>{w.error?'불러오기 오류 · 확인':!w.ready?'불러오는 중…':status}</small></summary><div className="baef-info-content"><WalkingRewardPlan/></div></details>
 }
-export function WalkingRewardReceipt(){return <WalkingRewardPlan receipt/>}
+// This is supporting information. The receipt action is rendered separately in
+// the order page footer, so expanding reward details is never a prerequisite.
+export function WalkingRewardReceipt(){return <WalkingRewardDetails/>}
+export function WalkingReceiptAction(){
+  const w=useWalkingRewards(),o=useDeliveryLifecycle()
+  const pending=useRef(false),[submitting,setSubmitting]=useState(false)
+  const nearRequester=!!o.state?.nearby_agreed&&o.state.nearby_requester===o.uid
+  const record=w.gps.record?.post===o.selectedId?w.gps.record:null
+  if(!o.post||!o.members.some(m=>m.user_id===o.uid)||o.state?.phase!=='arrived')return null
+  const waitingForDropoff=o.state.pickup_mode==='contactless'&&!o.state.pickup_dropped_at
+  const disabled=!!o.mine?.received_at||!o.mine||o.busy||w.busy||submitting||!o.consistencyReady||waitingForDropoff
+  const confirmReceipt=async()=>{
+    if(disabled||pending.current)return
+    pending.current=true;setSubmitting(true)
+    try{
+      // stop() snapshots the latest accepted fix, including updates since this
+      // render. A different room's GPS session must never be stopped or sent.
+      const measured=nearRequester?0:record?w.gps.stop():0
+      if(await o.act('receive',{walk_meters:measured,walk_source:'gps'}))window.dispatchEvent(new Event('walking-rewards-refresh'))
+    }finally{pending.current=false;setSubmitting(false)}
+  }
+  return <div className="baef-receipt-action">
+    {!o.consistencyReady&&<p role="status" className="baef-muted">수령 정보를 불러오고 있어요. 잠시 후 다시 시도해 주세요.</p>}
+    <button className="baef-button" aria-busy={submitting||o.busy} disabled={disabled} onClick={()=>void confirmReceipt()}>{submitting||o.busy?'수령 확인 중…':o.mine?.received_at?'내 수령 확인 완료':waitingForDropoff?'음식 놓기 알림을 기다리고 있어요':'내 음식 수령 완료'}</button>
+    {!o.mine?.received_at&&!waitingForDropoff&&<p className="baef-receipt-caption">내 음식을 받은 뒤 눌러 주세요.{record&&!nearRequester&&` 기록한 이동 ${walkDistance(record.meters)}도 함께 저장해요.`}</p>}
+  </div>
+}
 export function WalkingRewardPlan({receipt=false}:{receipt?:boolean}={}){
   const w=useWalkingRewards(),o=useDeliveryLifecycle(),shared=useSharedDelivery()
   const reward=w.rewards.find(p=>p.post_id===o.selectedId)
@@ -90,11 +116,7 @@ export function WalkingRewardPlan({receipt=false}:{receipt?:boolean}={}){
       {w.policyReady&&<><p className="baef-muted">전원 수령 완료 후 예상 {estimate.total}P · 하루 최대 {WALK_DAILY_LIMIT}P</p>{leaderEligible&&<p className="baef-leader-breakdown">완료·이동 {estimate.base}P + 리더 추가 {estimate.bonus}P · 일일 한도 반영</p>}{o.owner&&w.leaderRewardsReady&&!leaderEligible&&<p className="baef-muted">리더 추가 포인트는 다른 회원과 함께하는 2인 이상 모임에서 적립돼요.</p>}</>}
     </>}
     <RewardRetry error={w.error}/>
-    {receipt&&o.state?.phase==='arrived'&&<div className="baef-receipt-reward">
-      {!o.consistencyReady&&<p role="status">수령 확인 기능을 준비하고 있어요. 잠시 후 다시 시도해 주세요.</p>}
-      {!o.mine?.received_at&&<p>수령 완료 시 기록한 {walkDistance(meters)}를 함께 저장해요.</p>}
-      <button className="baef-button" disabled={!!o.mine?.received_at||o.busy||w.busy||!o.consistencyReady||o.state.pickup_mode==='contactless'&&!o.state.pickup_dropped_at} onClick={()=>{const measured=nearRequester?0:mine?w.gps.stop():0;void o.act('receive',{walk_meters:measured,walk_source:'gps'}).then(ok=>{if(ok)window.dispatchEvent(new Event('walking-rewards-refresh'))})}}>{o.busy?'수령 확인 중…':o.mine?.received_at?'내 수령 확인 완료':o.state.pickup_mode==='contactless'&&!o.state.pickup_dropped_at?'음식 놓기 알림을 기다리고 있어요':'내 음식 수령 완료'}</button>
-    </div>}
+    {receipt&&<WalkingReceiptAction/>}
   </section>
 }
 export function WalkingRewardWallet(){
