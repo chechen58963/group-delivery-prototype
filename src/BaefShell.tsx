@@ -75,7 +75,7 @@ export default function BaefShell(){
     viewport.addEventListener('resize',update);return()=>viewport.removeEventListener('resize',update)
   },[])
   const push=(requested:Screen)=>{
-    const next:Screen=['menu','payment','delivery','receipt','complete'].includes(requested)?'order':requested
+    const next:Screen=['menu','meeting','payment','delivery','receipt','complete'].includes(requested)?'order':requested
     if(next==='chat'){
       if(!s.session){s.setLoginOpen(true);return}
       if(s.tx?.application==='pending'){navigation.push('detail',s.tx.post.sharedId??null);return}
@@ -122,7 +122,7 @@ export default function BaefShell(){
       {screen==='detail'&&<GroupDetail pop={pop} push={push}/>}
       {screen==='applicants'&&<SharedApplicants pop={pop} push={push} renderApplicant={userId=><ApplicantReputation userId={userId}/>}/>}
       {screen==='chat'&&(ongoingChat?<SharedChat pop={pop} push={push} workflowControls={<><button className="chat-tool ux-chat-meeting" onClick={()=>setChatMeeting(true)}>{lifecycle.state?.meeting||s.tx?.meeting||'수령 장소 정하기'} · {timingSummary(lifecycle.state)}</button><OrderChatControls push={push}/></>} orderPanel={s.chatEnded?<><p><b>수령 장소</b> · {s.tx?.meeting}</p><OrderParticipants/></>:<><BasketEditor postId={s.tx!.post.sharedId!}/><MeetingTools/><OrderParticipants/></>}/>:<div className="baef-empty"><Icon name="chat" size={36}/><h1>함께 주문하면 대화가 시작돼요</h1><p>열린 모집에 참가하거나<br/>먼저 배프를 모아보세요.</p><button className="baef-button" onClick={()=>push('main')}>함께 주문 둘러보기</button></div>)}
-      {screen==='order'&&<OrderWorkspace pop={pop} push={push}/>}
+      {(screen==='order'||screen==='meeting')&&<OrderWorkspace pop={pop} push={push}/>}
       {screen==='menu'&&<OrderMenu pop={pop} push={push}/>}
       {screen==='payment'&&<OrderPayment pop={pop} push={push}/>}
       {screen==='delivery'&&<OrderDelivery pop={pop} push={push}/>}

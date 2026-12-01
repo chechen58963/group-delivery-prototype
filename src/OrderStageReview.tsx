@@ -10,13 +10,14 @@ export default function OrderStageReview({screen,close}:{screen:Screen;close:()=
   const o=useDeliveryLifecycle(),d=useMenuDiscovery(),s=useSharedDelivery()
   const people=o.orderPeople.filter(p=>o.members.some(m=>m.user_id===p.user_id))
   const platform=o.state?.checkout_mode==='platform'
-  const title=screen==='menu'?'주문 메뉴 내역':screen==='payment'?(platform?'결제 내역':'송금 내역'):screen==='delivery'?'배달 진행 내역':screen==='receipt'?'수령 내역':'거래 내역'
+  const title=screen==='menu'?'주문 메뉴 내역':screen==='meeting'?'수령 장소 내역':screen==='payment'?(platform?'결제 내역':'송금 내역'):screen==='delivery'?'배달 진행 내역':screen==='receipt'?'수령 내역':'거래 내역'
   return <Modal title={title} close={close}>
     <p className="baef-muted">저장된 내역을 확인하는 화면이에요. 현재 주문 진행은 그대로 유지돼요.</p>
     {screen==='menu'&&<>
       {d.baskets.filter(b=>b.post_id===o.selectedId&&o.members.some(m=>m.user_id===b.user_id)).map(b=><section className="baef-profile-section" key={b.user_id}><h3>{s.nickname(b.user_id)}</h3>{b.items.map((item,i)=><p className="platform-receipt-line" key={i}><span>{item.name} {item.quantity}개</span><b>{money(item.price*item.quantity)}</b></p>)}<p>메뉴 합계 <b>{money(b.total)}</b></p></section>)}
       {!d.baskets.some(b=>b.post_id===o.selectedId)&&<p className="baef-muted">저장된 메뉴가 없어요.</p>}
     </>}
+    {screen==='meeting'&&<><h3>{o.state?.meeting}</h3><p>참가자와 합의한 수령 장소예요.</p></>}
     {screen==='payment'&&people.map(p=><section className="baef-profile-section" key={p.user_id}>
       <h3>{s.nickname(p.user_id)}</h3><div className="baef-bill"><p>메뉴값 <b>{money(p.food_total)}</b></p><p>배달비 <b>{money(p.fee)}</b></p>{p.coupon_discount>0&&<p>쿠폰 지원 <b>−{money(p.coupon_discount)}</b></p>}<p className="total">내 부담액 <b>{money(orderDue(p))}</b></p></div>
       <p>{platform?(platformPaid(p)?'결제 완료':p.platform_refunded_at?'환불 후 재결제 전':'결제 대기'):remainingTransfer(p)===0?'입금 확인 완료':'입금 확인 전'}</p>

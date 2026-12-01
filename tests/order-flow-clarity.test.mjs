@@ -40,7 +40,7 @@ function load(file){
   cache.set(filename,module.exports);return module.exports
 }
 const {orderPreparation}=load('orderPreparation.ts')
-const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace,MeetingTools,OrderMenu}=load('OrderScreens.tsx')
+const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace,MeetingTools,OrderMenu,OrderMeeting}=load('OrderScreens.tsx')
 const {default:StageReview}=load('OrderStageReview.tsx')
 const props={pop(){},push:screen=>pushes.push(screen)}
 const render=(Component,extra={})=>renderToStaticMarkup(React.createElement(Component,{...props,...extra}))
@@ -139,4 +139,39 @@ test('shared origins show recommendations with each person distance',()=>{
  assert.match(html,/충남대 중앙도서관 앞/);assert.match(html,/나 \d+m · 상대 \d+m/)
  assert.match(html,/지도 중간 지점 선택/)
  assert.equal(calls.length,0,'recommendations do not overwrite selected place automatically')
+})
+
+const {meetingAgreement,menuStepReady}=load('meetingStep.ts')
+test('new workflow renders a direct place stage after menus with six progress steps',()=>{
+ reset();lifecycle.state.phase='menu';lifecycle.state.meeting_required=true;lifecycle.state.meeting='참가 후 함께 정하기'
+ discovery.baskets.push({...discovery.baskets[0],user_id:'other'})
+ const workspace=OrderWorkspace(props)
+ assert.ok(React.Children.toArray(workspace.props.children).some(c=>c.type===OrderMeeting))
+ stateSlot=undefined
+ const html=render(OrderMeeting)
+ assert.match(html,/어디서 함께 받을까요/);assert.match(html,/추천 거절 · 채팅에서 다시 정하기/)
+ assert.match(html,/장소/);assert.doesNotMatch(html,/모임 정보 보기/)
+ assert.equal(menuStepReady('room',lifecycle.members,discovery.baskets),true)
+ assert.equal(calls.length,0)
+})
+test('place agreement requires every current member and rejection prevents next step',()=>{
+ reset();Object.assign(lifecycle.state,{meeting_required:true,meeting_revision:'revision',meeting_votes:{me:'accepted'}})
+ assert.equal(meetingAgreement(lifecycle.state,lifecycle.members,'me').complete,false)
+ lifecycle.state.meeting_votes.other='rejected'
+ assert.equal(meetingAgreement(lifecycle.state,lifecycle.members).complete,false)
+ lifecycle.state.meeting_votes.other='accepted'
+ assert.equal(meetingAgreement(lifecycle.state,lifecycle.members).complete,true)
+ assert.match(render(OrderMeeting),/장소 확정 · 결제로/)
+})
+test('reject only navigates to chat when the shared decision is saved',async()=>{
+ reset();Object.assign(lifecycle.state,{phase:'menu',meeting_required:true,meeting_revision:'revision',meeting_votes:{}})
+ const tree=OrderMeeting(props)
+ const children=React.Children.toArray(tree.props.children)
+ const reject=children.find(c=>c.type==='button'&&c.props.children==='추천 거절 · 채팅에서 다시 정하기')
+ reject.props.onClick();await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(calls,[['meeting-reject',{expected:'revision'}]])
+ assert.deepEqual(pushes,['chat'])
+ calls=[];pushes=[];lifecycle.act=async()=>false
+ reject.props.onClick();await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(pushes,[])
 })

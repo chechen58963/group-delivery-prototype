@@ -21,9 +21,9 @@ const point={lat:36.3621,lng:127.3444},now=Date.parse('2026-11-29T04:00:00Z')
 const raw=(id,extra={})=>({id,restaurant:'더벤티 충남대점',status:'open',deadline:'2026-11-29T05:00:00Z',member_count:1,max_members:2,delivery_fee:3000,meeting:'충남대 정문',pickup_lat:point.lat,pickup_lng:point.lng,...extra})
 const shown=r=>({sharedId:r.id,restaurant:r.restaurant,status:'recruiting',currentMembers:r.member_count,maxMembers:r.max_members,leaderName:'리더'})
 
-test('store recruitment choices use the same 400m range and exclude stale or full rooms',()=>{
+test('store choices keep undecided meetings discoverable without claiming a distance, and exclude stale or full rooms',()=>{
   const rows=[raw('near'),raw('far',{pickup_lat:point.lat+.01}),raw('past',{deadline:'2026-11-29T03:00:00Z'}),raw('full',{member_count:2}),raw('closed',{status:'closed'}),raw('unknown',{pickup_lat:null,pickup_lng:null})]
-  assert.deepEqual(storeRecruitments(rows.map(shown),rows,'더벤티 충남대점',point,'near','near',now).map(v=>v.raw.id),['near'])
+  assert.deepEqual(storeRecruitments(rows.map(shown),rows,'더벤티 충남대점',point,'near','near',now).map(v=>v.raw.id),['near','unknown'])
   assert.deepEqual(storeRecruitments(rows.map(shown),rows,'더벤티 충남대점',point,'all','near',now).map(v=>v.raw.id),['near','far','unknown'])
 })
 

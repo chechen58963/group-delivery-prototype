@@ -16,7 +16,7 @@ export function storeRecruitments<P extends DiscoveryPost, R extends Recruitment
       || !Number.isFinite(Date.parse(raw.deadline)) || Date.parse(raw.deadline) <= now || raw.member_count >= raw.max_members) return []
     const point = raw.pickup_lat != null && raw.pickup_lng != null ? { lat: raw.pickup_lat, lng: raw.pickup_lng } : null
     const distance = validPublicPickup(origin) && validPublicPickup(point) ? metersBetween(origin!, point!) : Infinity
-    if (nearby && distance > 400) return []
+    if (nearby && point && distance > 400) return []
     return [{ post, raw, distance }]
   })
   return sort === 'near' && validPublicPickup(origin) ? choices.sort((a, b) => compareKnownDistance(a.distance, b.distance)) : choices

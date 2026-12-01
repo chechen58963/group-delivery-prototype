@@ -1,4 +1,4 @@
-export const orderJourney = ['메뉴 선택', '리더 수락', '각자 결제', '배프가 가게에 주문 전달', '함께 수령']
+export const orderJourney = ['메뉴 선택', '리더 수락', '장소 합의', '각자 결제', '배프가 가게에 주문 전달', '함께 수령']
 export function previewMembers(current:number, maximum:number, alreadyJoined=false) {
   return Math.max(2,Math.min(maximum,current+(alreadyJoined?0:1)))
 }
