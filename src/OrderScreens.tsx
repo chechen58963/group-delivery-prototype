@@ -1,3 +1,4 @@
+import {readStoreQuote} from './storePricing'
 import OrderBranchNotice from './OrderBranchNotice'
 import {meetingBranchPoint} from './orderBranch'
 import MeetingSelection from './MeetingSelection'
@@ -146,7 +147,7 @@ export function OrderMeeting({pop,push}:{pop:()=>void;push:Navigate}){
  const baskets=d.baskets.filter(b=>b.post_id===o.selectedId&&o.members.some(m=>m.user_id===b.user_id))
  const amount=baskets.reduce((n,b)=>n+b.total,0)
  const platform=platformCheckout(o.state,o.orderPeople)
- const reason=!agreement.complete?'모두 같은 수령 장소를 수락해야 해요.':!pickupAgreed(o.state,o.members)?'비대면 수령 안내에 모두 동의해 주세요.':o.state.nearby_requester&&!o.state.nearby_agreed?'내 근처 수령 제안의 동의가 필요해요.':amount<o.post.min_order?'목표 주문금액을 채워 주세요.':!platform&&(!o.state.bank||!o.state.account||!o.state.holder)?'메뉴 단계에서 리더 계좌를 등록해 주세요.':''
+ const reason=!agreement.complete?'모두 같은 수령 장소를 수락해야 해요.':!pickupAgreed(o.state,o.members)?'비대면 수령 안내에 모두 동의해 주세요.':o.state.nearby_requester&&!o.state.nearby_agreed?'내 근처 수령 제안의 동의가 필요해요.':amount<o.post.min_order?'최소주문금액을 채워 주세요.':o.post.pricing_source==='store'&&readStoreQuote(o.state.store_quote)?.status!=='quoted'&&readStoreQuote(o.state.store_quote)?.status!=='locked'?'수령 장소의 지도 위치를 지정해 주세요.':!platform&&(!o.state.bank||!o.state.account||!o.state.holder)?'메뉴 단계에서 리더 계좌를 등록해 주세요.':''
  const reject=async()=>{if(await o.act('meeting-reject',{expected:o.state?.meeting_revision}))push('chat')}
  const next=async()=>{
   if(!o.owner)return
@@ -190,7 +191,7 @@ export function OrderMenu({pop,push}:{pop:()=>void;push:Navigate}){
     {o.owner&&!platform&&o.state?.phase==='menu'&&<button className="live-order-account" onClick={()=>setTool('account')}><Icon name="wallet" size={24}/><span><b>송금받을 계좌</b><small>{accountReady?`${o.state.bank} · ${o.state.holder}`:'아직 등록하지 않았어요'}</small></span>{accountReady?<Icon name="check" size={19}/>:<span className="baef-text-action">등록하기 →</span>}</button>}
     {platform&&<div className="platform-order-note"><Icon name="bag" size={22}/><p>각자 내 금액만 결제하면<br/><b>배프가 가게에 주문을 전달해요.</b></p></div>}
     <button className="live-order-people" onClick={()=>setTool('people')}><Icon name="users" size={23}/><span><b>함께하는 배프 {o.members.length}명</b><small>주문 메뉴·프로필·거래 후기 보기</small></span><Icon name="chevron" size={18}/></button>
-    <p className="live-order-cost">현재 모인 메뉴 <b>{money(amount)}</b> · 목표 {money(o.post.min_order)}<br/>{o.state?.nearby_agreed?<><span>{o.state.nearby_requester===o.uid?'내가 배달비 전액 부담':'이동하는 내 배달비'}</span> <b>{money(o.state.nearby_requester===o.uid?o.post.delivery_fee:0)}</b></>:<>균등 분담 시 배달비 약 <b>{money(Math.ceil(o.post.delivery_fee/Math.max(2,o.members.length)))}</b>씩</>}</p><WalkingRewardPlan/>
+    <p className="live-order-cost">현재 모인 메뉴 <b>{money(amount)}</b> · 최소주문 {money(o.post.min_order)}<br/>{o.state?.nearby_agreed?<><span>{o.state.nearby_requester===o.uid?'내가 배달비 전액 부담':'이동하는 내 배달비'}</span> <b>{money(o.state.nearby_requester===o.uid?o.post.delivery_fee:0)}</b></>:<>균등 분담 시 배달비 약 <b>{money(Math.ceil(o.post.delivery_fee/Math.max(2,o.members.length)))}</b>씩</>}</p><WalkingRewardPlan/>
     {tool==='menus'&&<Modal title="내 메뉴 확인" close={()=>setTool(null)}><BasketEditor postId={o.post.id}/></Modal>}
     {tool==='meeting'&&<Modal title="수령 장소와 방법" close={()=>setTool(null)}><MeetingTools/><PickupMethod/>{o.error&&<p role="alert" className="baef-error">{o.error}</p>}</Modal>}
     {tool==='account'&&o.state&&<Modal title="송금받을 계좌" close={()=>setTool(null)}><p className="baef-muted">함께 주문하는 참가자가 이 계좌로 송금해요.</p><form className="baef-order-form" onChange={accountFeedback.change} onSubmit={async e=>{await account(e)}}><label>은행<input name="bank" defaultValue={o.state.bank} maxLength={30} required/></label><label>계좌번호<input name="account" defaultValue={o.state.account} maxLength={40} inputMode="numeric" required/></label><label>예금주<input name="holder" defaultValue={o.state.holder} maxLength={30} required/></label><button className="baef-button" disabled={o.busy}>{o.busy?'저장 중…':'계좌 저장'}</button><SaveFeedback status={accountFeedback.status}/>{o.error&&<p role="alert" className="baef-error">{o.error}</p>}</form></Modal>}
@@ -244,7 +245,7 @@ export function OrderDelivery({pop,push}:{pop:()=>void;push:Navigate}){
   const guide=o.state?.phase==='completed'?{title:'모두 음식을 받았어요',description:'완료한 주문과 수령 내역을 확인해 주세요.'}:preparing?{title:realLeader?'음식을 나눌 준비를 마쳐 주세요':'배달이 도착했어요. 수령 준비 중이에요',description:realLeader?(o.state?.pickup_mode==='contactless'?'음식을 합의한 장소에 놓고 사진을 등록해 주세요.':'참가자의 음식을 구분한 뒤 아래에서 수령 준비 완료를 눌러 주세요.'):'리더가 음식을 구분하거나 놓을 장소를 준비하고 있어요. 준비가 끝나면 배프가 알려드려요.'}:managed&&o.state?.phase==='arrived'?{title:'수령 준비가 끝났어요',description:'수령 장소에서 내 음식을 받은 뒤 수령 완료를 눌러 주세요.'}:arrivingLeader?{title:platform&&!accepted?'가게의 주문 접수를 기다리고 있어요.':'음식이 도착하면 참가자에게 알려 주세요',description:platform&&!accepted?'가게 접수 후 배달이 진행돼요. 음식을 받으면 아래 도착 버튼으로 참가자에게 알려 주세요.':o.state?.pickup_mode==='contactless'?'음식을 받으면 아래 버튼을 누르고, 놓을 장소와 사진을 준비해 주세요.':'음식을 받으면 아래 도착 버튼을 눌러 주세요. 참가자에게 수령 가능 알림이 전해져요.'}:platform&&o.state?{title:merchantStatus(o.state),description:'배프가 예상 도착 시간과 배달 상태를 안내해요. 배달 도착 후 수령 준비가 끝나면 알려드려요.'}:{title:'음식이 도착할 때까지 기다려 주세요',description:o.state?.pickup_mode==='contactless'?'리더가 음식을 놓았다는 알림을 보내면 사진을 확인하고 찾아가세요.':'리더의 도착 알림을 기다려 주세요. 알림이 오면 수령 장소를 확인하고 내 음식을 받아요.'}
   return <Page title="주문·배달 현황" pop={pop} footer={preparationAction??arrivalAction}>
     <OrderGuide title={guide.title} description={guide.description}/>
-    {platform&&o.post&&<OrderBranchNotice restaurant={o.post.restaurant} point={meetingBranchPoint(o.state)} ordered/>}
+    {platform&&o.post&&<OrderBranchNotice restaurant={o.post.restaurant} point={meetingBranchPoint(o.state)} quote={o.state?.store_quote} ordered/>}
     <WalkingDepartureAction/>
     {platform&&o.state?<section className="platform-merchant-card">
       <small>주문번호 BF-{o.selectedId?.replace(/-/g,'').slice(-10).toUpperCase()}</small>

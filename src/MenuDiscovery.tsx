@@ -16,7 +16,7 @@ import type { MapPin } from './LocationMap'
 import FoodPhoto from './FoodPhoto'
 import StoreBrand from './StoreBrand'
 import MenuPicker from './MenuPicker'
-import AmountField from './AmountField'
+import {storeBaseFee,storeMinimum} from './storePricing'
 import { menuChoices, menuSubtotal, menuOptionReason, restoreMenuQuantities, type MenuQuantities } from './menuSelection'
 import { matchPrompts } from './matchPrompts'
 import { foodPhotoSource } from './foodPhotos'
@@ -97,6 +97,7 @@ export function StoreSheet(props:{store:MenuStore;close:()=>void;push:(s:Screen)
 
 function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:()=>void;push:(s:Screen)=>void;targetPostId?:string}){
   const d=useMenuDiscovery(),s=useSharedDelivery(),o=useDeliveryLifecycle()
+  const minimum=storeMinimum(store),deliveryFee=storeBaseFee(store)
   const draftKey=`${s.session?.user.id??'guest'}:${displayStoreName(store.store_name)}:${targetPostId??'new'}`
   const [draft,setDraft]=useState<StoreDraft>(()=>{
     const saved=d.storeDrafts.current.get(draftKey)
@@ -104,14 +105,14 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
       const planned = deliveryWindow(saved.deliveryDay, saved.deliveryClock)?.start
       if (planned && new Date(saved.deadline).getTime() >= planned.getTime()) {
         // Keep the corrected recruitment cutoff and restore the saved place-pin confirmation.
-        return restorePickupConfirmation({ ...saved, deadline: recruitmentDeadline(planned) })
+        return restorePickupConfirmation({ ...saved, goal:String(minimum),fee:String(deliveryFee),deadline: recruitmentDeadline(planned) })
       }
-      return restorePickupConfirmation(saved)
+      return restorePickupConfirmation({...saved,goal:String(minimum),fee:String(deliveryFee)})
     }
     const slot=initialDeliverySlot(d.day,d.hour),cutoff=deliveryWindow(slot.deliveryDay,slot.deliveryClock)!.start
-    return {quantities:{},goal:String(store.goal_amount),maxMembers:2,fee:'3000',meeting:DEFERRED_MEETING,note:'',...slot,deadline:recruitmentDeadline(cutoff),publicPoint:null}
+    return {quantities:{},goal:String(minimum),maxMembers:2,fee:String(deliveryFee),meeting:DEFERRED_MEETING,note:'',...slot,deadline:recruitmentDeadline(cutoff),publicPoint:null}
   })
-  const {quantities,goal,maxMembers,fee,note,deliveryDay,deliveryClock,deadline}=draft
+  const {quantities,maxMembers,note,deliveryDay,deliveryClock,deadline}=draft
   const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[step,setStep]=useState(0)
   const groups:typeof s.posts=[]
   const [newOpen,setNewOpen]=useState(!groups.length)
@@ -136,7 +137,7 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
   const selectedPost=targetPostId?s.rawPosts.find(p=>p.id===targetPostId):null
   const selectedState=targetPostId?o.states.find(v=>v.post_id===targetPostId):null
   const previewPeople=selectedPost?Math.min(selectedPost.max_members,selectedPost.member_count+1):maxMembers
-  const baseBill=estimatedBill(sum,selectedPost?.delivery_fee??Number(fee),previewPeople)
+  const baseBill=estimatedBill(sum,selectedPost?.delivery_fee??deliveryFee,previewPeople)
   const agreedFee=selectedState?.nearby_agreed?(selectedState.nearby_requester===s.session?.user.id?selectedPost?.delivery_fee??0:0):null
   const bill=agreedFee==null?baseBill:{share:agreedFee,total:sum+agreedFee,saving:Math.max(0,(selectedPost?.delivery_fee??0)-agreedFee)}
   const previewPoint=selectedPost?.pickup_lat!=null&&selectedPost.pickup_lng!=null?{lat:selectedPost.pickup_lat,lng:selectedPost.pickup_lng}:null
@@ -150,15 +151,15 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
     if(!s.session){s.setLoginOpen(true);return}
     if(reason||pending||s.busy)return
     setPending(true);setProblem('')
-    const target=Number(goal),cutoff=new Date(deadline),deliveryFee=Number(fee)
+    const target=minimum,cutoff=new Date(deadline)
     if(postId){const room=s.rawPosts.find(p=>p.id===postId);if(!room||room.status!=='open'||new Date(room.deadline).getTime()<=Date.now()){setProblem('이 모집은 마감됐어요. 다른 모집을 선택해 주세요.');setPending(false);return}}
     if(!postId&&(!window||window.start.getTime()<=Date.now())){setProblem('앞으로의 주문 날짜와 시간을 골라 주세요.');setPending(false);return}
-    if(!postId&&(!Number.isInteger(target)||target<=0||target>1000000)){setProblem('목표 주문금액을 확인해 주세요.');setPending(false);return}
+    if(!postId&&(!Number.isInteger(target)||target<=0||target>1000000)){setProblem('가게의 최소주문금액을 불러오지 못했어요. 가게를 다시 선택해 주세요.');setPending(false);return}
     if (!postId && (!Number.isFinite(cutoff.getTime()) || cutoff.getTime() <= Date.now() || cutoff >= window!.start || cutoff.getTime() > Date.now() + 7 * 86400000)) {
       setProblem('모집 마감은 지금부터 7일 이내로, 주문 예정 시각보다 앞서게 정해 주세요.');setPending(false);return
     }
     if (!postId && (!Number.isInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 100000)) {
-      setProblem('배달비를 확인해 주세요.');setPending(false);return
+      setProblem('가게의 배달비를 불러오지 못했어요. 가게를 다시 선택해 주세요.');setPending(false);return
     }
     try{
       const result=await s.act(postId?'apply':'create',postId??null,postId?{}:{restaurant:store.store_name,category:store.menu_key==='coffee'?'카페':store.menu_key==='burger'?'버거':'패스트푸드',max_members:maxMembers,
@@ -178,18 +179,18 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
       <div hidden={step!==0}><MenuPicker storeName={store.store_name} menus={store.menus} quantities={quantities} onChange={v=>update('quantities',v)} disabled={pending} optionsEnabled={d.menuOptionsReady}/></div>
       {!targetPostId&&step===0&&groups.length>0&&<section ref={existing} className="baef-existing-groups"><h3>참가할 모집 선택</h3>{groups.map(p=>{const room=s.rawPosts.find(v=>v.id===p.sharedId),cost=estimatedBill(sum,room?.delivery_fee??3000,Math.min(p.maxMembers,p.currentMembers+1));return <div key={p.id}><span>{p.leaderName} · {p.currentMembers}/{p.maxMembers}명 · {p.deadline} 마감<br/>내 예상 합계 {money(cost.total)} · 배달비 {money(cost.share)}</span><button disabled={!!reason||pending||s.busy} title={reason||undefined} onClick={()=>void submit(p.sharedId)}>참가 신청</button></div>})}</section>}
       {!targetPostId&&step===1&&<details className="baef-proposal-details" open={newOpen} onToggle={e=>setNewOpen(e.currentTarget.open)}><summary>새 모집으로 시작하기</summary><div className="baef-proposal-fields">
-        <details className="baef-recruit-settings" open><summary><b>모집 조건 변경</b><span>{maxMembers}명 · 목표 {money(Number(goal)||0)}</span></summary><div className="baef-order-form">
+        <section className="baef-recruit-preview" aria-label="가게 주문 기준"><h3>가게 기준으로 자동 적용해요</h3><dl><dt>최소주문금액</dt><dd>{money(minimum)}</dd><dt>예상 배달비</dt><dd>총 {money(deliveryFee)}</dd></dl><p className="baef-muted">수령 장소를 정하면 가까운 주문 지점과 배달비를 다시 확인해요. 결제 전에 최종 금액을 안내해요.</p></section>
+        <details className="baef-recruit-settings" open><summary><b>모집 조건 변경</b><span>나 포함 {maxMembers}명</span></summary><div className="baef-order-form">
         <label>모집 인원 (나 포함)<select value={maxMembers} onChange={e=>update('maxMembers',Number(e.target.value))}>{[2,3,4,5].map(n=><option key={n} value={n}>{n}명</option>)}</select></label>
-        <AmountField label="목표 주문금액" min={1} value={goal} onChange={v=>update('goal',v)}/>
         <div className="baef-more-conditions"><div className="baef-order-form">
-          <fieldset className="baef-slot-fields"><legend>모집 마감</legend><div className="baef-deadline-fields"><label>날짜<select aria-label="모집 마감 날짜" value={deadlineFields.day} onChange={e=>update('deadline',`${e.target.value}T${deadlineFields.clock}`)}>{deadlineFields.days.map(day=><option key={day.value} value={day.value}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 마감 시각" type="time" step="60" value={deadlineFields.clock} onChange={e=>update('deadline',`${deadlineFields.day}T${e.target.value}`)}/></label></div></fieldset><AmountField label="총 배달비" max={100000} kind="fee" value={fee} onChange={v=>update('fee',v)}/>
+          <fieldset className="baef-slot-fields"><legend>모집 마감</legend><div className="baef-deadline-fields"><label>날짜<select aria-label="모집 마감 날짜" value={deadlineFields.day} onChange={e=>update('deadline',`${e.target.value}T${deadlineFields.clock}`)}>{deadlineFields.days.map(day=><option key={day.value} value={day.value}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 마감 시각" type="time" step="60" value={deadlineFields.clock} onChange={e=>update('deadline',`${deadlineFields.day}T${e.target.value}`)}/></label></div></fieldset>
           <fieldset className="baef-slot-fields"><legend>주문 예정 시간</legend><div><label>날짜<select aria-label="모집 주문 예정 날짜" value={deliveryDay} onChange={e=>updateDelivery('deliveryDay',e.target.value)}>{deliveryDays.map(day=><option key={day.day} value={day.day}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 주문 예정 시각" type="time" step="60" value={deliveryClock} onChange={e=>updateDelivery('deliveryClock',e.target.value)}/></label></div></fieldset><label>기타 전달사항<textarea value={note} maxLength={500} onChange={e=>update('note',e.target.value)}/></label>
         </div></div>
-        </div></details><p className="baef-muted">참가 후 중간 장소 추천 · {window?relativeDateTime(window.start):'주문 시간 선택 필요'}<br/>배달비 총 {money(Number(fee)||0)} · 마감 {relativeDateTime(deadline)}</p>
+        </div></details><p className="baef-muted">참가 후 중간 장소 추천 · {window?relativeDateTime(window.start):'주문 시간 선택 필요'}<br/>예상 배달비 총 {money(deliveryFee)} · 마감 {relativeDateTime(deadline)}</p>
       </div></details>}
       {!targetPostId&&step===1&&<section className="baef-public-pickup" aria-label="참가 후 장소 추천"><h3>모이면 중간 장소를 추천해요</h3><p>출발점은 수락된 참가자끼리 자동 공유돼요. 참가자가 모이면, 모두가 400m 이내로 이동할 수 있는 중간 지점과 공개 장소를 추천해요.</p><p className="baef-muted">추천을 함께 확인하고 수령 장소를 선택한 뒤 주문을 확정해요.</p></section>}
       {!targetPostId&&step===1&&<LeaderRewardBenefit/>}
-      {!targetPostId&&step===1&&(newOpen||!groups.length)&&<section className="baef-recruit-preview" aria-label="등록할 모집 조건"><h3>이 조건으로 모집해요</h3><dl><dt>모집 인원</dt><dd>나 포함 {maxMembers}명</dd><dt>목표 주문금액</dt><dd>{money(Number(goal)||0)}</dd><dt>모집 마감</dt><dd>{relativeDateTime(deadline)}</dd><dt>주문 예정</dt><dd>{window?relativeDateTime(window.start):'시간 선택 필요'}</dd><dt>수령 제안 장소</dt><dd>참가 후 중간 장소 추천</dd><dt>전체 배달비</dt><dd>{money(Number(fee)||0)}</dd></dl></section>}
+      {!targetPostId&&step===1&&(newOpen||!groups.length)&&<section className="baef-recruit-preview" aria-label="등록할 모집 조건"><h3>이 조건으로 모집해요</h3><dl><dt>모집 인원</dt><dd>나 포함 {maxMembers}명</dd><dt>가게 최소주문금액</dt><dd>{money(minimum)}</dd><dt>모집 마감</dt><dd>{relativeDateTime(deadline)}</dd><dt>주문 예정</dt><dd>{window?relativeDateTime(window.start):'시간 선택 필요'}</dd><dt>수령 제안 장소</dt><dd>참가 후 중간 장소 추천</dd><dt>예상 전체 배달비</dt><dd>{money(deliveryFee)}</dd></dl></section>}
       {sum>0&&(!!targetPostId||step===1)&&(!!targetPostId||newOpen||!groups.length)&&<section className="baef-estimate" aria-label="참가 전 예상 비용"><h3>내 예상 부담</h3><dl><dt>음식값</dt><dd>{money(sum)}</dd><dt>배달비 · {agreedFee!=null?'합의한 수령 방식':`${previewPeople}명 균등 분담`}</dt><dd>{money(bill.share)}</dd><dt className="baef-estimate-total">예상 합계</dt><dd className="baef-estimate-total">{money(bill.total)}</dd></dl><p className="baef-estimate-saving">혼자 배달비를 낼 때보다 약 {money(bill.saving)} 절약</p><p>{previewDistance!=null?`수령점까지 직선 약 ${previewDistance}m`:previewPoint?'출발 위치를 정하면 수령점까지 거리를 볼 수 있어요.':'참가 후 출발점을 공유하면 중간 장소와 이동거리를 확인해요.'}<br/>{selectedState?.nearby_agreed?'내 근처 수령 합의가 있어요. 참가 후 확정된 분담액을 확인해 주세요.':'모집 인원과 수령 방식이 확정되면 최종 금액을 안내해요.'}</p></section>}
       {problem&&<p className="baef-error" role="alert">{problem}</p>}{d.error&&<p className="baef-error" role="alert">{d.error}</p>}
     </div>
@@ -216,7 +217,7 @@ export function BasketEditor({postId}:{postId:string}){
   const accepted=s.members.some(m=>m.user_id===s.session?.user.id&&m.post_id===postId&&m.status==='accepted')
   return <section className="baef-basket"><div className="baef-section-title"><h3>주문 메뉴</h3><span>{orders.length}/{people.length}명 선택</span></div><details open={!basket&&active}><summary>내 메뉴 {basket?`· ${money(basket.total)}`:'고르기'}</summary><MenuPicker key={postId} storeName={store.store_name} menus={store.menus} quantities={quantities} onChange={value=>{feedback.change();setQuantities(value)}} disabled={!active} optionsEnabled={d.menuOptionsReady}/><button className="baef-button" disabled={!active||d.saving||!!optionReason||!Object.values(quantities).some(q=>q>0)} onClick={()=>{const version=feedback.begin();void d.saveBasket(postId,menuChoices(store.menus,quantities)).then(ok=>{if(ok)feedback.saved(version)})}}>{d.saving?'저장 중…':'내 메뉴 저장'}</button><SaveFeedback status={feedback.status}/><ButtonHint reason={!active?'확정된 메뉴는 변경할 수 없어요.':!Object.values(quantities).some(q=>q>0)?'메뉴를 하나 이상 골라주세요.':optionReason}/></details>
     {accepted?<>{orders.map(b=><div className="baef-basket-person" key={b.user_id}><b>{s.nickname(b.user_id)}</b><p>{b.items.map(i=>`${i.name} ${i.quantity}개`).join(' · ')}</p><span>{money(b.total)}</span></div>)}
-    <div className="baef-order-total"><span>현재 모인 메뉴금액</span><b>{money(total)}</b></div><p className="baef-muted">{total>=(p?.min_order??Infinity)?'목표 주문금액을 채웠어요. 메뉴와 금액을 함께 확인해 주세요.':`${money(Math.max(0,(p?.min_order??0)-total))} 더 모이면 목표금액을 채워요.`}</p></>:<p className="baef-muted">참가가 수락되면 함께 주문하는 메뉴와 금액을 확인할 수 있어요.</p>}{d.error&&<p className="baef-error">{d.error}</p>}
+    <div className="baef-order-total"><span>현재 모인 메뉴금액</span><b>{money(total)}</b></div><p className="baef-muted">{total>=(p?.min_order??Infinity)?'최소주문금액을 채웠어요. 메뉴와 금액을 함께 확인해 주세요.':`최소주문금액까지 ${money(Math.max(0,(p?.min_order??0)-total))} 부족해요.`}</p></>:<p className="baef-muted">참가가 수락되면 함께 주문하는 메뉴와 금액을 확인할 수 있어요.</p>}{d.error&&<p className="baef-error">{d.error}</p>}
   </section>
 }
 

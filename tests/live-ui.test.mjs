@@ -316,11 +316,22 @@ test('expired proposals and active orders do not offer another suggested recruit
 test('a proposal seeds a reviewable two-person draft and rejects stale menu prices',()=>{
  prepareSuggestion();const offer=discovery.suggestions[0]
  const draft=suggestionDraft(offer,discovery.catalog)
- assert.equal(draft.maxMembers,2);assert.equal(draft.fee,'3000');assert.equal(draft.meeting,'충남대 정문')
+ assert.equal(draft.maxMembers,2);assert.equal(draft.fee,'2500');assert.equal(draft.meeting,'충남대 정문')
  assert.equal(Object.values(draft.quantities).reduce((a,b)=>a+b,0),1)
  assert.deepEqual(draft.publicPoint,{lat:36.3621,lng:127.3444})
  assert.ok(Date.parse(draft.deadline)>Date.now() && Date.parse(draft.deadline)<Date.parse(offer.starts_at))
  offer.my_item.price=1;assert.equal(suggestionDraft(offer,discovery.catalog),null)
+})
+
+test('a suggested recruitment uses current store terms instead of an expired suggestion quote',()=>{
+ prepareSuggestion();const offer=discovery.suggestions[0]
+ offer.goal=1;offer.delivery_fee=99999
+ discovery.catalog[0].goal_amount=9000;discovery.catalog[0].delivery_base_fee=2700
+ const draft=suggestionDraft(offer,discovery.catalog)
+ assert.equal(draft.goal,'9000');assert.equal(draft.fee,'2700')
+ const html=render(OrderSuggestionsPanel)
+ assert.match(html,/가게 기준 배달비/)
+ assert.doesNotMatch(html,/배달비 3,000원을|배달비를 확인하고 변경/)
 })
 
 test('preference editor exposes the three flexibility levels and a time-limited ready choice',()=>{

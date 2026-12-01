@@ -1,3 +1,4 @@
+import {withStorePricing} from './storePricing'
 import {readyAt} from './orderTiming'
 import AutomaticOriginSharing from './AutomaticOriginSharing'
 import {platformCheckout,platformPaid} from './platformCheckout'
@@ -142,8 +143,9 @@ export default function BaefShell(){
 }
 
 function GroupDetail({pop,push}:{pop:()=>void;push:(s:Screen)=>void}){
-  const s=useSharedDelivery(),d=useMenuDiscovery(),p=s.selectedRaw
+  const s=useSharedDelivery(),d=useMenuDiscovery(),raw=s.selectedRaw
   const order=useDeliveryLifecycle()
+  const p=raw?withStorePricing(raw,order.states.find(v=>v.post_id===raw.id)):undefined
   const [sheet,setSheet]=useState(false),[profile,setProfile]=useState(false)
   if(!p)return <div className="baef-page"><button className="baef-back" onClick={pop}><SmallIcon name="back"/>뒤로</button><div className="baef-empty"><h2>모집을 찾을 수 없어요</h2><p>마감되었거나 더 이상 참여할 수 없는 모집이에요.</p></div></div>
   const mine=s.members.find(m=>m.post_id===p.id&&m.user_id===s.session?.user.id)
@@ -164,8 +166,8 @@ function GroupDetail({pop,push}:{pop:()=>void;push:(s:Screen)=>void}){
     {mine?.status==='pending'&&mine.active&&<section className="baef-current-order"><h2>리더 수락 대기</h2><p>수락되면 알림으로 알려드려요. 기다리는 동안 다른 모집에 중복 신청할 수 없어요.</p><button className="baef-button secondary" disabled={s.busy} onClick={()=>void s.act('withdraw',p.id)}>신청 취소</button></section>}
     {next&&mine?.status!=='pending'&&<section className="baef-current-order"><span className="baef-eyebrow">{owner?'리더 · 다음 할 일':'참가자 · 다음 할 일'}</span><h2>{next.title}</h2><p>{next.description}</p><button className="baef-button" onClick={()=>push(next.route)}>{next.action}<span aria-hidden="true">→</span></button>{mine?.status==='accepted'&&!ended&&<div className="baef-order-links"><button onClick={()=>push('chat')}>채팅방 열기</button>{owner&&next.route!=='applicants'&&<button onClick={()=>push('applicants')}>신청자 관리</button>}</div>}</section>}
     {owner&&mine?.active&&<RoomTimeEditor/>}
-    {open&&<RecruitmentProgress postId={p.id} goal={p.min_order} members={p.member_count} maxMembers={p.max_members}/>}<dl className="baef-detail-facts"><dt>수령 제안 장소</dt><dd>{recruitmentPickupLabel(p)}</dd><dt>모집 마감</dt><dd>{timeLabel(p.deadline)}</dd><dt>주문 예정</dt><dd>{timeLabel(recruitmentPlan(p, state?.planned_order_at)) || '모집 마감 후 조율'}</dd><dt>목표 주문금액</dt><dd>{money(p.min_order)}</dd><dt>배달비</dt><dd>총 {money(p.delivery_fee)} · {Math.ceil(p.delivery_fee/previewMembers(p.member_count,p.max_members,mine?.status==='accepted')).toLocaleString()}원씩 예상</dd></dl>
-    {mine?.status==='accepted'&&<section className="baef-goal"><div><span>현재 모인 메뉴금액</span><b>{money(total)}</b></div><progress max={Math.max(1,p.min_order)} value={Math.min(total,p.min_order)} aria-label="주문 목표금액 달성도"/><p>{total>=p.min_order?'목표금액을 채웠어요. 주문 내용을 확인해 주세요.':`${money(p.min_order-total)} 더 모이면 목표금액을 채워요.`}</p></section>}
+    {open&&<RecruitmentProgress postId={p.id} goal={p.min_order} members={p.member_count} maxMembers={p.max_members}/>}<dl className="baef-detail-facts"><dt>수령 제안 장소</dt><dd>{recruitmentPickupLabel(p)}</dd><dt>모집 마감</dt><dd>{timeLabel(p.deadline)}</dd><dt>주문 예정</dt><dd>{timeLabel(recruitmentPlan(p, state?.planned_order_at)) || '모집 마감 후 조율'}</dd><dt>최소주문금액</dt><dd>{money(p.min_order)}</dd><dt>배달비</dt><dd>총 {money(p.delivery_fee)} · {Math.ceil(p.delivery_fee/previewMembers(p.member_count,p.max_members,mine?.status==='accepted')).toLocaleString()}원씩 예상</dd></dl>
+    {mine?.status==='accepted'&&<section className="baef-goal"><div><span>현재 모인 메뉴금액</span><b>{money(total)}</b></div><progress max={Math.max(1,p.min_order)} value={Math.min(total,p.min_order)} aria-label="최소주문금액 충족도"/><p>{total>=p.min_order?'최소주문금액을 채웠어요. 주문 내용을 확인해 주세요.':`${money(p.min_order-total)} 더 모이면 최소주문금액을 채워요.`}</p></section>}
     {mine?.active&&<BasketEditor postId={p.id}/>}
     {people.length>0&&<OrderParticipants/>}
     {mine?.status==='accepted'&&!mine.active&&<button className="baef-button secondary" onClick={()=>push(state?.phase==='completed'?'complete':state?.phase==='cancelled'?'payment':'menu')}>주문 진행 보기</button>}

@@ -6,6 +6,7 @@ import { usePreferences } from './AppPreferences'
 import { savedMatchLocation, storeMatchLocation, type MatchLocation } from './matchingLocation'
 import type { MenuChoice, MenuQuantities, SavedMenuItem } from './menuSelection'
 import {suggestionDraft,type OrderSuggestion,type OrderWish} from './orderSuggestions'
+import {storeBaseFee} from './storePricing'
 
 export const FOOD_CHOICES = [
   { id: 'coffee', name: '커피', subtitle: '한 잔만 필요할 때', photo: '1509042239860-f550ce710b93' },
@@ -18,7 +19,7 @@ export const PICKUP_AREAS = [
   { id: 'gungdong', name: '궁동', detail: '궁동 공영주차장 주변' },
 ] as const
 export type CatalogItem = { id: number; name: string; price: number }
-export type MenuStore = { store_name: string; menu_key: string; goal_amount: number; menus: CatalogItem[] }
+export type MenuStore = { store_name: string; menu_key: string; goal_amount: number; delivery_base_fee?:number|null; menus: CatalogItem[] }
 export type MenuIntent = { wish_store?:string|null;wish_menu_id?:number|null;wish_quantity?:number;flexibility?:'exact'|'brand'|'similar';ready_until?:string|null; user_id: string; menus: string[]; stores: string[]; starts_at: string; ends_at: string; area_id: string; active: boolean; latitude: number|null; longitude: number|null }
 export type MenuMatch = { store_name: string; people_count: number }
 export type MenuNotification = { id: string; kind: 'menu_match' | 'group_invite'; payload: { stores: string[]; area: string; max_walk_m?: number; post_id?: string; starts_at?: string; ends_at?: string }; created_at: string; expires_at: string; read_at: string | null }
@@ -36,7 +37,7 @@ function restoredDrafts(owner:string,value:unknown){
  return new Map<string,StoreDraft>(value.filter((entry):entry is [string,StoreDraft]=>Array.isArray(entry)&&typeof entry[0]==='string'&&entry[0].startsWith(`${owner}:`)&&entry[1]&&typeof entry[1]==='object'&&typeof entry[1].deliveryDay==='string'&&typeof entry[1].deliveryClock==='string'&&typeof entry[1].meeting==='string'&&typeof entry[1].goal==='string'&&typeof entry[1].fee==='string'&&typeof entry[1].deadline==='string'&&typeof entry[1].note==='string'&&Number.isInteger(entry[1].maxMembers)&&entry[1].maxMembers>=2&&entry[1].maxMembers<=5&&entry[1].quantities&&typeof entry[1].quantities==='object'&&Object.values(entry[1].quantities).every(v=>Number.isInteger(v)&&Number(v)>=0&&Number(v)<=10)).slice(-30))
 }
 const fallbackCatalog: MenuStore[] = CAMPUS_STORES.filter(s => ['카페', '버거', '패스트푸드'].includes(s.category)).map(s => ({
-  store_name: s.name, menu_key: s.category === '카페' ? 'coffee' : s.category === '버거' ? 'burger' : 'sandwich', goal_amount: s.demoMinOrder, menus: s.menus,
+  store_name: s.name, menu_key: s.category === '카페' ? 'coffee' : s.category === '버거' ? 'burger' : 'sandwich', goal_amount: s.demoMinOrder, delivery_base_fee:storeBaseFee({menu_key:s.category==='카페'?'coffee':s.category==='버거'?'burger':'sandwich'}), menus: s.menus,
 }))
 export const money = (n: number) => n.toLocaleString('ko-KR') + '원'
 export const areaName = (id: string) => PICKUP_AREAS.find(a => a.id === id)?.name ?? '충남대 정문'

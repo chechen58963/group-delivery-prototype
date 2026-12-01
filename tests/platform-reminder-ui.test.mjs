@@ -36,7 +36,7 @@ function setup() {
     react,'./supabase':{supabase},'./DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle,orderDue:p=>p.food_total+p.fee-p.coupon_discount},
     './SharedDelivery':{useSharedDelivery:()=>({nickname:id=>id==='me'?'나':'다른 배프'})},
     './MenuDiscoveryContext':{useMenuDiscovery:()=>({baskets:[]}),money:n=>n.toLocaleString('ko-KR')+'원'},
-    './OrderBranchNotice':{default:noop},'./orderBranch':{meetingBranchPoint:()=>null},
+    './OrderBranchNotice':{default:noop},'./StorePricingSummary':{default:noop},'./orderBranch':{meetingBranchPoint:()=>null},
     './storeNames':{displayStoreName:s=>s},'./platformCheckout':compile('platformCheckout.ts'),
     './CancelOrderControl':{default:noop},'./OrderGuide':{OrderGuide:noop},'./ui/Modal':{Modal:noop},'./ui/Icon':{default:noop},'./CheckoutChangeNotice':{default:noop},
     './useNow':{useNow:()=>now},'./checkoutFeedback':compile('checkoutFeedback.ts'),

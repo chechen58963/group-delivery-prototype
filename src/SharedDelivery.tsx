@@ -12,7 +12,7 @@ import {readVisibleChat,readChatDraft,saveChatDraft,clearSentDraft} from './shar
 
 type Tester = { user_id: string; nickname: string; active: boolean; suspended_until?:string|null; is_virtual?:boolean }
 type VirtualRoom = {post_id:string;virtual_leader:boolean;auto_join:boolean}
-type SharedPost = { public_virtual_leader?:boolean; id: string; owner_id: string; restaurant: string; category: string; max_members: number; member_count: number; deadline: string; delivery_fee: number; min_order: number; meeting: string; note: string; status: string; pickup_lat?:number|null;pickup_lng?:number|null }
+type SharedPost = { pricing_source?:'store'|'manual'; public_virtual_leader?:boolean; id: string; owner_id: string; restaurant: string; category: string; max_members: number; member_count: number; deadline: string; delivery_fee: number; min_order: number; meeting: string; note: string; status: string; pickup_lat?:number|null;pickup_lng?:number|null }
 type Member = { id: string; post_id: string; user_id: string; status: string; active: boolean; created_at?:string }
 type SharedMessage = { id: number; sender_id: string; body: string; created_at: string }
 function explain(e: unknown) {

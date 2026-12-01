@@ -1,3 +1,4 @@
+import {withStorePricing,type StoreQuote} from './storePricing'
 import {readyAt} from './orderTiming'
 import {platformRefundChanged} from './checkoutFeedback'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -8,7 +9,7 @@ import { readAccountHistory, saveAccountHistory } from './sharedHistory'
 import {orderActionRequest} from './orderActionRequest'
 
 export type OrderPhase='menu'|'payment'|'ordered'|'delivering'|'arrived'|'completed'|'cancelled'
-export type OrderState={platform_delivery_managed?:boolean;platform_arrived_at?:string|null;pickup_ready_at?:string|null;meeting_required?:boolean;meeting_revision?:string;meeting_votes?:Record<string,string>;checkout_mode?:'leader_transfer'|'platform';platform_submitted_at?:string|null;platform_accepted_at?:string|null;planned_order_at?:string|null;delivery_eta_start?:string|null;delivery_eta_end?:string|null;post_id:string;phase:OrderPhase;meeting:string;meeting_time:string|null;meeting_lat:number|null;meeting_lng:number|null;bank:string;account:string;holder:string;leader_ready:boolean;coupon_funding?:'platform'|'leader';nearby_requester:string|null;nearby_address:string|null;nearby_agreed:boolean;arrived_at:string|null;updated_at:string;pickup_mode?:'meet'|'contactless';pickup_proposer?:string|null;pickup_agreed_by?:string[];pickup_note?:string;pickup_dropped_at?:string|null}
+export type OrderState={store_quote?:StoreQuote|null;platform_delivery_managed?:boolean;platform_arrived_at?:string|null;pickup_ready_at?:string|null;meeting_required?:boolean;meeting_revision?:string;meeting_votes?:Record<string,string>;checkout_mode?:'leader_transfer'|'platform';platform_submitted_at?:string|null;platform_accepted_at?:string|null;planned_order_at?:string|null;delivery_eta_start?:string|null;delivery_eta_end?:string|null;post_id:string;phase:OrderPhase;meeting:string;meeting_time:string|null;meeting_lat:number|null;meeting_lng:number|null;bank:string;account:string;holder:string;leader_ready:boolean;coupon_funding?:'platform'|'leader';nearby_requester:string|null;nearby_address:string|null;nearby_agreed:boolean;arrived_at:string|null;updated_at:string;pickup_mode?:'meet'|'contactless';pickup_proposer?:string|null;pickup_agreed_by?:string[];pickup_note?:string;pickup_dropped_at?:string|null}
 export type OrderPerson={location_auto_share?:boolean;platform_refund_amount?:number;platform_paid_at?:string|null;platform_payment_method?:string|null;platform_refunded_at?:string|null;pickup_notice_seen_at?:string|null;post_id:string;user_id:string;food_total:number;fee:number;coupon_discount:number;claimed_amount:number;confirmed_amount:number;refunded_amount:number;refund_due:number;refund_sent:boolean;transfer_review_pending?:boolean;received_at:string|null;late_reported:boolean;late_ack:boolean;latitude:number|null;longitude:number|null}
 type PersonNoticeSnapshot=Pick<OrderPerson,'post_id'|'user_id'|'claimed_amount'|'confirmed_amount'|'received_at'|'refunded_amount'|'platform_refunded_at'>
 const personNoticeSnapshot=(p:PersonNoticeSnapshot):PersonNoticeSnapshot=>({post_id:p.post_id,user_id:p.user_id,claimed_amount:p.claimed_amount,confirmed_amount:p.confirmed_amount,received_at:p.received_at,refunded_amount:p.refunded_amount,platform_refunded_at:p.platform_refunded_at})
@@ -81,7 +82,8 @@ function useLifecycleState(){
   },[uid,s.allowed])
   const selectedId=s.selectedRaw?.id??s.tx?.post.sharedId
   const state=states.find(v=>v.post_id===selectedId)
-  const post=s.rawPosts.find(v=>v.id===selectedId)
+  const rawPost=s.rawPosts.find(v=>v.id===selectedId)
+  const post=rawPost?withStorePricing(rawPost,state):undefined
   const orderPeople=people.filter(v=>v.post_id===selectedId)
   const mine=orderPeople.find(v=>v.user_id===uid)
   const owner=post?.owner_id===uid

@@ -30,7 +30,7 @@ export function orderPreparation(input: PreparationInput) {
   if(nearbyPending)problems.push({title:input.nearbyRequesterIsMe?'상대의 수령 제안 동의를 기다려요':'내 근처 수령 제안을 확인해 주세요',description:'장소와 배달비 분담에 동의하거나 제안을 취소해야 주문을 확정할 수 있어요.',target:'order-meeting',action:'수령 제안 확인'})
   if(input.transferReviewPending)problems.push({title:'취소한 참가자의 송금 여부를 먼저 확인해 주세요.',description:'확인 중인 송금이 있어요. 기존 송금 주문의 입금·환불 확인을 마친 뒤 주문을 확정해 주세요.'})
   if(!menusReady)problems.push({title:'모든 참가자가 메뉴를 저장해야 해요.',description:'다른 배프의 메뉴 선택을 기다리고 있어요. 채팅에서 함께 확인해 주세요.'})
-  if(amount<goal)problems.push({title:`목표금액까지 ${(goal-amount).toLocaleString('ko-KR')}원 더 필요해요.`,description:'추가할 메뉴가 있는지 채팅에서 함께 확인해 주세요.',target:'order-menus',action:'메뉴 확인하기'})
+  if(amount<goal)problems.push({title:`최소주문금액까지 ${(goal-amount).toLocaleString('ko-KR')}원 더 필요해요.`,description:'추가할 메뉴가 있는지 채팅에서 함께 확인해 주세요.',target:'order-menus',action:'메뉴 확인하기'})
   if(!accountReady)problems.push({title:'송금받을 리더 계좌를 저장해 주세요.',description:owner?'은행·계좌번호·예금주를 저장하면 참가자가 이 계좌로 송금해요.':'리더가 송금받을 계좌를 등록하면 다음 단계로 이어져요.',target:owner?'order-account':undefined,action:owner?'리더 계좌 설정':undefined})
   const guide:PreparationGuide=problems[0]??(owner?{
     title:recruitmentOpen?'준비를 마쳤어요. 모집을 마감해 주세요':'준비를 마쳤어요. 주문을 확정해 주세요',
