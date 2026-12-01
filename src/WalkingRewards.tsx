@@ -1,3 +1,4 @@
+import {readyAt} from './orderTiming'
 import {displayStoreName} from './storeNames'
 import { lazy, Suspense, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
@@ -91,7 +92,7 @@ export function WalkingReceiptAction(){
   const nearRequester=!!o.state?.nearby_agreed&&o.state.nearby_requester===o.uid
   const record=w.gps.record?.post===o.selectedId?w.gps.record:null
   if(!o.post||!o.members.some(m=>m.user_id===o.uid)||o.state?.phase!=='arrived')return null
-  const waitingForDropoff=o.state.pickup_mode==='contactless'&&!o.state.pickup_dropped_at
+  const waitingForDropoff=o.state.checkout_mode==='platform'&&o.state.platform_delivery_managed?!readyAt(o.state):o.state.pickup_mode==='contactless'&&!o.state.pickup_dropped_at
   const disabled=!!o.mine?.received_at||!o.mine||o.busy||w.busy||submitting||!o.consistencyReady||waitingForDropoff
   const confirmReceipt=async()=>{
     if(disabled||pending.current)return
@@ -105,7 +106,7 @@ export function WalkingReceiptAction(){
   }
   return <div className="baef-receipt-action">
     {!o.consistencyReady&&<p role="status" className="baef-muted">수령 정보를 불러오고 있어요. 잠시 후 다시 시도해 주세요.</p>}
-    <button className="baef-button" aria-busy={submitting||o.busy} disabled={disabled} onClick={()=>void confirmReceipt()}>{submitting||o.busy?'수령 확인 중…':o.mine?.received_at?'내 수령 확인 완료':waitingForDropoff?'음식 놓기 알림을 기다리고 있어요':'내 음식 수령 완료'}</button>
+    <button className="baef-button" aria-busy={submitting||o.busy} disabled={disabled} onClick={()=>void confirmReceipt()}>{submitting||o.busy?'수령 확인 중…':o.mine?.received_at?'내 수령 확인 완료':waitingForDropoff?(o.state.platform_delivery_managed?'수령 준비 알림을 기다리고 있어요':'음식 놓기 알림을 기다리고 있어요'):'내 음식 수령 완료'}</button>
     {!o.mine?.received_at&&!waitingForDropoff&&<p className="baef-receipt-caption">내 음식을 받은 뒤 눌러 주세요.{record&&!nearRequester&&` 기록한 이동 ${walkDistance(record.meters)}도 함께 저장해요.`}</p>}
   </div>
 }

@@ -19,7 +19,7 @@ const imports={
   './supabase':{supabase:{}},
   './SharedDelivery':{useSharedDelivery:()=>({session:{user:{id:'me'}},isVirtual:()=>false})},
   './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle},
-  './useGpsWalk':{},
+  './orderTiming':compile('orderTiming.ts',{}),'./useGpsWalk':{},
   './storeNames':compile('storeNames.ts',{}),
   './walkRewards':compile('walkRewards.ts',{}),
   './uiFeedback':{relativeDateTime:value=>value},
@@ -94,4 +94,14 @@ test('the supporting point panel is collapsed and does not duplicate the fixed r
   assert.match(html,/<details class="baef-info-details baef-walk-details">/)
   assert.match(html,/수령하러 출발 · GPS 기록/)
   assert.doesNotMatch(html,/내 음식 수령 완료/)
+})
+
+test('managed platform receipt waits for leader preparation without stopping GPS or sending receipt',async()=>{
+ reset();Object.assign(lifecycle.state,{checkout_mode:'platform',platform_delivery_managed:true,platform_arrived_at:'2026-12-01T09:00:00Z',arrived_at:'2026-12-01T09:00:00Z',pickup_ready_at:null})
+ const tree=WalkingReceiptAction(),button=React.Children.toArray(tree.props.children).find(c=>c.type==='button')
+ assert.equal(button.props.disabled,true)
+ button.props.onClick();await settle();assert.equal(stops,0);assert.deepEqual(calls,[])
+ lifecycle.state.pickup_ready_at='2026-12-01T09:02:00Z'
+ const ready=WalkingReceiptAction(),readyButton=React.Children.toArray(ready.props.children).find(c=>c.type==='button')
+ assert.equal(readyButton.props.disabled,false)
 })

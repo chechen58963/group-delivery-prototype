@@ -14,10 +14,11 @@ const mocks={
   react:{...React,useState:initial=>initial===''||initial===false?[initial,()=>{}]:[stateSlot===undefined?(stateSlot=typeof initial==='function'?initial():initial):stateSlot,value=>{stateSlot=typeof value==='function'?value(stateSlot):value}],useRef:value=>({current:value}),useEffect(){},useId:()=> 'hint'},
   './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle,orderDue:p=>p.food_total+p.fee-p.coupon_discount,remainingTransfer:p=>Math.max(0,p.food_total+p.fee-p.coupon_discount-p.confirmed_amount+p.refunded_amount),distanceM:()=>0,midpoint:()=>null,phaseLabel:{ordered:'주문 완료'}},
   './SharedDelivery':{useSharedDelivery:()=>shared},
+  './supabase':{supabase:{}},
   './MenuDiscoveryContext':{useMenuDiscovery:()=>discovery,money:n=>n.toLocaleString('ko-KR')+'원'},
   './MenuDiscovery':{BasketEditor:nothing,SmallIcon:nothing},
   './AppPreferences':{usePreferences:()=>({currentLocation:{coordinates:null,request(){},loading:false}})},
-  './WalkingRewards':{WalkingRewardDetails:nothing,WalkingRewardWallet:nothing,WalkingRewardReceipt:nothing,WalkingDepartureAction:nothing,WalkingReceiptAction:nothing},
+  './WalkingRewards':{WalkingRewardDetails:nothing,WalkingRewardWallet:nothing,WalkingRewardReceipt:nothing,WalkingDepartureAction:nothing,WalkingReceiptAction:()=>React.createElement('button',{'data-receive-action':true},'내 음식 수령 완료')},
   './PickupMethod':{default:nothing,pickupAgreed:(s,m)=>s.pickup_mode!=='contactless'||m.every(p=>s.pickup_agreed_by?.includes(p.user_id))},
   './OrderTimingPanel':{default:nothing},'./PlatformPayment':{default:nothing},'./CancelOrderControl':{default:nothing},'./CheckoutChangeNotice':{default:nothing},'./MeetingEditor':{default:nothing},'./PickupTimeField':{default:nothing},'./ui/Icon':{default:nothing},
   './useNow':{useNow:()=>Date.parse('2026-12-01T09:01:00Z')},
@@ -208,4 +209,88 @@ test('simplified place screen offers one main place and one acceptance action',a
  const tree=OrderMeeting(props),primary=React.Children.toArray(tree.props.footer.props.children)[0]
  primary.props.onClick();await new Promise(r=>setImmediate(r))
  assert.equal(calls[0][0],'meeting-choose');assert.equal(calls[0][1].meeting,'충남대 중앙도서관 앞')
+})
+
+
+test('managed platform orders let Baef announce delivery without a real leader arrival button',()=>{
+ for(const phase of ['ordered','delivering']){
+  reset();lifecycle.state.platform_delivery_managed=true;lifecycle.state.phase=phase
+  const html=render(OrderDelivery)
+  assert.match(html,/배프가 예상 도착 시간과 배달 상태를 안내/)
+  assert.doesNotMatch(html,/음식 도착 · 수령 가능 알리기|음식이 도착하면 참가자에게 알려|리더의 도착 알림을 기다려/)
+  assert.equal(OrderDelivery(props).props.footer,undefined)
+ }
+})
+test('managed arrival gives the real leader a readiness action in both delivery and receipt',async()=>{
+ reset();Object.assign(lifecycle.state,{phase:'arrived',platform_delivery_managed:true,platform_arrived_at:'2026-12-01T09:00:00Z',arrived_at:'2026-12-01T09:00:00Z',pickup_ready_at:null})
+ lifecycle.mine.pickup_notice_seen_at=null
+ for(const Component of [OrderDelivery,OrderReceipt]){
+  const html=render(Component);assert.match(html,/수령 준비 완료/)
+  assert.doesNotMatch(html,/data-receive-action|수령 안내를 읽었어요|수령 여유 시간 \d/)
+  const tree=Component(props),action=React.Children.toArray(tree.props.footer.props.children)[0]
+  await action.props.onClick()
+ }
+ assert.deepEqual(calls,[['delivery-ready'],['delivery-ready']])
+})
+test('managed participants cannot receive, acknowledge or start a late timer before preparation',()=>{
+ reset();lifecycle.owner=false
+ Object.assign(lifecycle.state,{phase:'arrived',platform_delivery_managed:true,platform_arrived_at:'2026-12-01T09:00:00Z',arrived_at:'2026-12-01T09:00:00Z',pickup_ready_at:null})
+ lifecycle.mine.pickup_notice_seen_at=null
+ let html=render(OrderReceipt)
+ assert.match(html,/리더가 수령 준비 중/)
+ assert.doesNotMatch(html,/data-receive-action|수령 안내를 읽었어요|수령 지각 확인 요청|수령 여유 시간 \d/)
+ lifecycle.mine.pickup_notice_seen_at='2026-12-01T09:00:30Z'
+ html=render(OrderReceipt)
+ assert.doesNotMatch(html,/수령 여유 시간 \d|data-receive-action/)
+})
+test('prepared pickup exposes acknowledgement and calculates grace from readiness, not courier arrival',()=>{
+ reset();lifecycle.owner=false
+ Object.assign(lifecycle.state,{phase:'arrived',platform_delivery_managed:true,platform_arrived_at:'2026-12-01T09:00:00Z',arrived_at:'2026-12-01T09:00:00Z',pickup_ready_at:'2026-12-01T09:00:50Z'})
+ lifecycle.mine.pickup_notice_seen_at=null
+ let html=render(OrderReceipt)
+ assert.match(html,/data-receive-action/);assert.match(html,/수령 안내를 읽었어요/)
+ lifecycle.mine.pickup_notice_seen_at='2026-12-01T09:00:30Z'
+ html=render(OrderReceipt)
+ assert.match(html,/수령 여유 시간 9분 50초/)
+})
+test('managed contactless pickup stays blocked until a dropoff photo is recorded',()=>{
+ reset();lifecycle.owner=false
+ Object.assign(lifecycle.state,{phase:'arrived',platform_delivery_managed:true,pickup_mode:'contactless',arrived_at:'2026-12-01T09:00:00Z',pickup_ready_at:'2026-12-01T09:00:20Z',pickup_dropped_at:null})
+ lifecycle.mine.pickup_notice_seen_at=null
+ let html=render(OrderReceipt)
+ assert.doesNotMatch(html,/data-receive-action|수령 안내를 읽었어요/)
+ lifecycle.state.pickup_dropped_at='2026-12-01T09:00:50Z'
+ html=render(OrderReceipt)
+ assert.match(html,/data-receive-action/);assert.match(html,/수령 안내를 읽었어요/)
+})
+test('completed managed orders do not show delivery or preparation waiting instructions',()=>{
+ reset();lifecycle.owner=false;Object.assign(lifecycle.state,{phase:'completed',platform_delivery_managed:true,pickup_ready_at:null})
+ for(const Component of [OrderDelivery,OrderReceipt]){
+  const html=render(Component)
+  assert.doesNotMatch(html,/리더의 도착 알림을 기다려|배프의 배달 도착 안내를 기다려|리더가 수령 준비 중|아직 수령 여유 시간/)
+  assert.match(html,/모두 음식을 받았어요|모든 참가자가 음식을 받았어요/)
+ }
+})
+test('legacy platform and leader-transfer arrival handling is preserved',async()=>{
+ for(const mode of ['platform','leader_transfer']){
+  reset();Object.assign(lifecycle.state,{checkout_mode:mode,phase:'delivering',platform_delivery_managed:false})
+  assert.match(render(OrderDelivery),/음식 도착 · 수령 가능 알리기/)
+  const action=React.Children.toArray(OrderDelivery(props).props.footer.props.children)[0]
+  await action.props.onClick();assert.deepEqual(calls,[['arrive']])
+ }
+})
+
+test('managed platform ETA panel is read-only and explains Baef progress updates',()=>{
+ reset();Object.assign(lifecycle.state,{phase:'delivering',platform_delivery_managed:true,delivery_eta_start:'2026-12-01T09:01:00Z',delivery_eta_end:'2026-12-01T09:02:00Z'})
+ const Panel=load('OrderTimingPanel.tsx').default
+ const html=render(Panel)
+ assert.match(html,/도착 예상/);assert.match(html,/배프가 예상 도착 시간과 배달 상태를 안내/)
+ assert.doesNotMatch(html,/예상 도착 시간 안내하기|예상 시간 알리기/)
+})
+test('managed contactless leader still uploads a photo instead of using the direct readiness action',()=>{
+ reset();Object.assign(lifecycle.state,{phase:'arrived',platform_delivery_managed:true,pickup_mode:'contactless',pickup_dropped_at:null,pickup_note:'봉투에 닉네임 표시',meeting:'도서관 앞'})
+ const Method=load('PickupMethod.tsx').default
+ const html=renderToStaticMarkup(React.createElement(Method,{receipt:true}))
+ assert.match(html,/type="file"/);assert.match(html,/음식을 놓고 수령 준비 완료/)
+ assert.match(html,/disabled=""[^>]*>음식을 놓고 수령 준비 완료/)
 })

@@ -35,7 +35,7 @@ export function pickupCandidates(points:{lat:number;lng:number}[]) {
     .sort((a,b)=>Math.max(...a.distances)-Math.max(...b.distances))
 }
 
-type AttentionContext={uid?:string;post?:{owner_id:string;status:string};members:{user_id:string;status:string;active:boolean}[];state?:{phase:string;checkout_mode?:string;nearby_requester?:string|null;nearby_agreed?:boolean;pickup_mode?:string;pickup_agreed_by?:string[]};people:{user_id:string;claimed_amount:number;confirmed_amount:number;received_at?:string|null}[]}
+type AttentionContext={uid?:string;post?:{owner_id:string;status:string};members:{user_id:string;status:string;active:boolean}[];state?:{phase:string;checkout_mode?:string;platform_delivery_managed?:boolean;pickup_ready_at?:string|null;pickup_dropped_at?:string|null;nearby_requester?:string|null;nearby_agreed?:boolean;pickup_mode?:string;pickup_agreed_by?:string[]};people:{user_id:string;claimed_amount:number;confirmed_amount:number;received_at?:string|null}[]}
 export const ORDER_NOTICE_DURATION_MS = 4000
 export function recentOrderNotice<T extends {id:number;time:number}>(notices:T[],now:number,dismissedThrough?:number) {
   return notices.find(n=>Number.isFinite(n.time)&&n.time<=now&&now-n.time<ORDER_NOTICE_DURATION_MS&&(dismissedThrough==null||n.id>dismissedThrough))
@@ -52,6 +52,6 @@ export function needsAttention(target:string,text:string,c:AttentionContext) {
     return false
   }
   if(target==='payment')return c.state?.checkout_mode!=='platform'&&c.post.owner_id===c.uid&&c.state?.phase==='payment'&&c.people.some(p=>p.user_id!==c.uid&&p.claimed_amount>p.confirmed_amount)
-  if(target==='receipt')return c.state?.phase==='arrived'&&!c.people.find(p=>p.user_id===c.uid)?.received_at
+  if(target==='receipt'){if(c.state?.phase!=='arrived'||c.people.find(p=>p.user_id===c.uid)?.received_at)return false;return c.state.platform_delivery_managed&&!(c.state.pickup_mode==='contactless'?c.state.pickup_dropped_at:c.state.pickup_ready_at)?c.post.owner_id===c.uid:true}
   return false
 }

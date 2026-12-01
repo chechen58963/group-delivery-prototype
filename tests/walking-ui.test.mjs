@@ -18,7 +18,7 @@ const imports={
  './supabase':{supabase:{}},
  './SharedDelivery':{useSharedDelivery:()=>({session:{user:{id:'me'}},rawPosts:[],isVirtual:id=>virtualPeer&&id==='other'})},
  './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle},
- './useGpsWalk':{},
+ './orderTiming':compile('orderTiming.ts',{}),'./useGpsWalk':{},
  './storeNames':compile('storeNames.ts',{}),
  './walkRewards':compile('walkRewards.ts',{}),
  './uiFeedback':{relativeDateTime:v=>v},

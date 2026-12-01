@@ -9,10 +9,10 @@ export function platformPaid(person: Pick<OrderPerson, 'platform_paid_at' | 'foo
   return !!person.platform_paid_at && person.confirmed_amount - person.refunded_amount >= person.food_total + person.fee - person.coupon_discount
 }
 
-export function merchantStatus(state: Pick<OrderState, 'phase' | 'platform_accepted_at'>) {
+export function merchantStatus(state: Pick<OrderState, 'phase' | 'platform_accepted_at'> & Partial<Pick<OrderState,'platform_delivery_managed'|'pickup_ready_at'|'pickup_mode'|'pickup_dropped_at'>>) {
   if (state.phase === 'ordered') return state.platform_accepted_at ? '가게에서 조리 중이에요' : '가게에 주문을 전달하고 있어요'
   if (state.phase === 'delivering') return '음식이 배달 중이에요'
-  if (state.phase === 'arrived') return '음식이 도착했어요'
+  if (state.phase === 'arrived') return state.platform_delivery_managed?((state.pickup_mode==='contactless'?state.pickup_dropped_at:state.pickup_ready_at)?'수령 준비가 끝났어요':'배달이 도착했어요 · 수령 준비 중'):'음식이 도착했어요'
   if (state.phase === 'completed') return '모두 음식을 받았어요'
   return '모두 결제하면 가게에 주문을 전달해요'
 }

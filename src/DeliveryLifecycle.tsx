@@ -1,3 +1,4 @@
+import {readyAt} from './orderTiming'
 import {platformRefundChanged} from './checkoutFeedback'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { orderChangeNotice } from './orderChangeNotice'
@@ -7,7 +8,7 @@ import { readAccountHistory, saveAccountHistory } from './sharedHistory'
 import {orderActionRequest} from './orderActionRequest'
 
 export type OrderPhase='menu'|'payment'|'ordered'|'delivering'|'arrived'|'completed'|'cancelled'
-export type OrderState={meeting_required?:boolean;meeting_revision?:string;meeting_votes?:Record<string,string>;checkout_mode?:'leader_transfer'|'platform';platform_submitted_at?:string|null;platform_accepted_at?:string|null;planned_order_at?:string|null;delivery_eta_start?:string|null;delivery_eta_end?:string|null;post_id:string;phase:OrderPhase;meeting:string;meeting_time:string|null;meeting_lat:number|null;meeting_lng:number|null;bank:string;account:string;holder:string;leader_ready:boolean;coupon_funding?:'platform'|'leader';nearby_requester:string|null;nearby_address:string|null;nearby_agreed:boolean;arrived_at:string|null;updated_at:string;pickup_mode?:'meet'|'contactless';pickup_proposer?:string|null;pickup_agreed_by?:string[];pickup_note?:string;pickup_dropped_at?:string|null}
+export type OrderState={platform_delivery_managed?:boolean;platform_arrived_at?:string|null;pickup_ready_at?:string|null;meeting_required?:boolean;meeting_revision?:string;meeting_votes?:Record<string,string>;checkout_mode?:'leader_transfer'|'platform';platform_submitted_at?:string|null;platform_accepted_at?:string|null;planned_order_at?:string|null;delivery_eta_start?:string|null;delivery_eta_end?:string|null;post_id:string;phase:OrderPhase;meeting:string;meeting_time:string|null;meeting_lat:number|null;meeting_lng:number|null;bank:string;account:string;holder:string;leader_ready:boolean;coupon_funding?:'platform'|'leader';nearby_requester:string|null;nearby_address:string|null;nearby_agreed:boolean;arrived_at:string|null;updated_at:string;pickup_mode?:'meet'|'contactless';pickup_proposer?:string|null;pickup_agreed_by?:string[];pickup_note?:string;pickup_dropped_at?:string|null}
 export type OrderPerson={location_auto_share?:boolean;platform_refund_amount?:number;platform_paid_at?:string|null;platform_payment_method?:string|null;platform_refunded_at?:string|null;pickup_notice_seen_at?:string|null;post_id:string;user_id:string;food_total:number;fee:number;coupon_discount:number;claimed_amount:number;confirmed_amount:number;refunded_amount:number;refund_due:number;refund_sent:boolean;transfer_review_pending?:boolean;received_at:string|null;late_reported:boolean;late_ack:boolean;latitude:number|null;longitude:number|null}
 type PersonNoticeSnapshot=Pick<OrderPerson,'post_id'|'user_id'|'claimed_amount'|'confirmed_amount'|'received_at'|'refunded_amount'|'platform_refunded_at'>
 const personNoticeSnapshot=(p:PersonNoticeSnapshot):PersonNoticeSnapshot=>({post_id:p.post_id,user_id:p.user_id,claimed_amount:p.claimed_amount,confirmed_amount:p.confirmed_amount,received_at:p.received_at,refunded_amount:p.refunded_amount,platform_refunded_at:p.platform_refunded_at})
@@ -52,11 +53,11 @@ function useLifecycleState(){
         for(const value of next){
           const post=postsRef.current.find(p=>p.id===value.post_id);if(!post)continue
           const before=seenStates.current.get(value.post_id),text=orderChangeNotice(before,value,uid)
-          if(text)s.addNotification(post,text,text.includes('도착 예상')?'delivery':'menu',`meeting:${value.updated_at}:${text}`)
+          if(text)s.addNotification(post,text,text.includes('도착 예상')?'delivery':text.includes('수령 준비')||text.includes('음식을 놓았어요')?'receipt':'menu',`meeting:${value.updated_at}:${text}`)
           if(before&&value.checkout_mode==='platform'&&!before.platform_accepted_at&&value.platform_accepted_at)s.addNotification(post,'가게에서 주문을 접수했어요. 음식 준비를 시작해요.','delivery',`accepted:${value.platform_accepted_at}`)
           if(before&&before.phase!==value.phase){
             const target=value.phase==='completed'?'complete':value.phase==='cancelled'||value.phase==='payment'?'payment':value.phase==='arrived'?'receipt':value.phase==='ordered'||value.phase==='delivering'?'delivery':'menu'
-            s.addNotification(post,value.phase==='arrived'?(value.pickup_mode==='contactless'?'음식이 도착했어요. 리더의 음식 놓기 안내를 기다려 주세요.':'음식이 도착해 수령할 수 있어요. 장소를 확인해 주세요.'):value.checkout_mode==='platform'&&value.phase==='ordered'?'모두 결제를 마쳤어요. 가게에 주문을 전달하고 있어요.':`주문 상태가 ‘${phaseLabel[value.phase]}’로 바뀌었어요.`,target,`phase:${value.updated_at}:${value.phase}`)
+            s.addNotification(post,value.phase==='arrived'?(value.platform_delivery_managed&&!readyAt(value)?'배프에서 배달 도착을 확인했어요. 리더가 수령을 준비하고 있어요.':value.pickup_mode==='contactless'?'음식이 도착했어요. 리더의 음식 놓기 안내를 기다려 주세요.':'음식이 도착해 수령할 수 있어요. 장소를 확인해 주세요.'):value.checkout_mode==='platform'&&value.phase==='ordered'?'모두 결제를 마쳤어요. 가게에 주문을 전달하고 있어요.':`주문 상태가 ‘${phaseLabel[value.phase]}’로 바뀌었어요.`,target,`phase:${value.updated_at}:${value.phase}`)
           }
           seenStates.current.set(value.post_id,value)
         }

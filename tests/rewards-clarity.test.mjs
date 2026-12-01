@@ -19,7 +19,7 @@ let walking,lifecycle,starts,stops
 const {WalkingRewardDetails,WalkingDepartureAction}=compile('WalkingRewards.tsx',{
  react:{...React,useContext:()=>walking},'./supabase':{supabase:{}},
  './SharedDelivery':{useSharedDelivery:()=>({session:{user:{id:'me'}},rawPosts:[],isVirtual:()=>false})},
- './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle},'./useGpsWalk':{},
+ './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle},'./orderTiming':compile('orderTiming.ts',{}),'./useGpsWalk':{},
  './walkRewards':compile('walkRewards.ts'),'./storeNames':compile('storeNames.ts'),
  './uiFeedback':{relativeDateTime:v=>v},
 })
