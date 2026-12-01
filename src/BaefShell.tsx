@@ -1,3 +1,4 @@
+import AutomaticOriginSharing from './AutomaticOriginSharing'
 import {platformCheckout,platformPaid} from './platformCheckout'
 import {displayStoreName} from './storeNames'
 import ActionFeedback from './ActionFeedback'
@@ -104,7 +105,7 @@ export default function BaefShell(){
   }
   const showNav=['main','list','category','orders','profile'].includes(screen)
   return <div className={`baef-app baef-live bv-app ${preferences.isDark?'app-dark':''}`}>
-    <a className="bv-skip" href="#baef-content">본문으로 건너뛰기</a>
+    <AutomaticOriginSharing/><a className="bv-skip" href="#baef-content">본문으로 건너뛰기</a>
     <aside className="bv-sidebar"><button className="bv-wordmark" aria-label="배프 홈" onClick={()=>push('main')}>배프<span>.</span></button><p className="bv-brand-note">가볍게 함께 주문해요</p><nav aria-label="주 메뉴">{nav.map(([next,label,icon])=><button key={next} className={mainNav===next?'active':''} aria-current={mainNav===next?'page':undefined} onClick={()=>navigate(next)}><Icon name={icon}/>{label}{next==='orders'&&s.active&&<i/>}</button>)}</nav><button className="bv-button secondary" onClick={()=>push('create')}><Icon name="plus" size={19}/>새 모집 시작</button><div className="bv-sidebar-bottom"><p>조금 걷고, 함께 아끼는<br/>우리 동네 주문 습관.</p><button className="bv-original-link" onClick={()=>push('profile')}><Icon name="walk" size={19}/>포인트·내 정보<Icon name="arrow" size={15}/></button></div></aside>
     <div className={`bv-main live-main ${ongoingChat?'chat-mode':''} live-screen-${screen}`} style={height?{height:`${height}px`}:undefined}>
     {!ongoingChat&&<header className={`bv-app-header live-app-header ${!showNav?'live-inner-header':''}`}><button className="bv-wordmark bv-mobile-logo" onClick={()=>push('main')} aria-label="배프 홈">배프<span>.</span></button><span className="bv-desktop-greeting">{s.me?.nickname?`${s.me.nickname}님, 오늘은 뭘 드실래요?`:'가까운 배프와 가볍게 함께해요'}</span><div className="live-header-actions"><button className="live-account-control" disabled={s.initializing} onClick={()=>s.session?push('profile'):s.setLoginOpen(true)}>{s.initializing?'확인 중…':s.session?s.me?.nickname??'내 계정':'로그인'}</button><button className="bv-icon bv-notification-button" aria-label={`알림 ${count}개`} onClick={()=>setAlerts(true)}><Icon name="bell"/>{count>0&&<i>{Math.min(count,99)}</i>}</button>{s.session&&<button className="bv-header-avatar" aria-label="내 정보 보기" onClick={()=>push('profile')}><span className="bv-avatar small">{s.me?.nickname.slice(0,1)??'배'}</span></button>}</div></header>}

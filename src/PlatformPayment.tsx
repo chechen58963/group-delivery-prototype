@@ -1,3 +1,5 @@
+import OrderBranchNotice from './OrderBranchNotice'
+import {meetingBranchPoint} from './orderBranch'
 import { useEffect, useRef, useState } from 'react'
 import { useDeliveryLifecycle, orderDue } from './DeliveryLifecycle'
 import { useSharedDelivery } from './SharedDelivery'
@@ -102,6 +104,7 @@ export default function PlatformPayment({ pop, push }: { pop: () => void; push: 
       <button className="baef-back" onClick={pop}><Icon name="back" size={18} />뒤로</button>
       <h1 className="baef-page-title">{cancelled ? '취소·환불 내역' : '내 주문 결제'}</h1>
       <p className="baef-muted">{displayStoreName(o.post.restaurant)}</p>
+      {!cancelled&&<OrderBranchNotice restaurant={o.post.restaurant} point={meetingBranchPoint(state)}/>}
       {o.error && <p role="alert" className="baef-error">{o.error}</p>}
       <CancelOrderControl onCancelled={() => push('orders')} />
       <CheckoutChangeNotice />

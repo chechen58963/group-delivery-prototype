@@ -11,7 +11,7 @@ const require=createRequire(import.meta.url),src=path.resolve('src')
 let lifecycle,shared,discovery,calls,pushes,stateSlot
 const nothing=()=>null
 const mocks={
-  react:{...React,useState:initial=>[stateSlot===undefined?(stateSlot=typeof initial==='function'?initial():initial):stateSlot,value=>{stateSlot=typeof value==='function'?value(stateSlot):value}],useRef:value=>({current:value}),useEffect(){},useId:()=> 'hint'},
+  react:{...React,useState:initial=>initial===''||initial===false?[initial,()=>{}]:[stateSlot===undefined?(stateSlot=typeof initial==='function'?initial():initial):stateSlot,value=>{stateSlot=typeof value==='function'?value(stateSlot):value}],useRef:value=>({current:value}),useEffect(){},useId:()=> 'hint'},
   './DeliveryLifecycle':{useDeliveryLifecycle:()=>lifecycle,orderDue:p=>p.food_total+p.fee-p.coupon_discount,remainingTransfer:p=>Math.max(0,p.food_total+p.fee-p.coupon_discount-p.confirmed_amount+p.refunded_amount),distanceM:()=>0,midpoint:()=>null,phaseLabel:{ordered:'주문 완료'}},
   './SharedDelivery':{useSharedDelivery:()=>shared},
   './MenuDiscoveryContext':{useMenuDiscovery:()=>discovery,money:n=>n.toLocaleString('ko-KR')+'원'},
@@ -125,10 +125,11 @@ test('deferred meeting blocks order finalization and opens recommendations rathe
  assert.match(html,/수령 장소를 정해 주세요/);assert.match(html,/추천 보기/)
  assert.doesNotMatch(html,/준비를 마쳤어요/)
 })
-test('meeting recommendations wait for missing people and use explicit origin sharing',()=>{
+test('meeting recommendations wait for missing people without a manual share button',()=>{
  reset();lifecycle.state.phase='menu';lifecycle.state.meeting='참가 후 함께 정하기';discovery.matchLocation={lat:36.365,lng:127.345}
+ lifecycle.mine.location_auto_share=true
  const tree=MeetingTools(),html=renderToStaticMarkup(tree)
- assert.match(html,/내 출발점 공유하고 추천받기/);assert.match(html,/위치 공유 대기/)
+ assert.doesNotMatch(html,/내 출발점 공유하고 추천받기/);assert.match(html,/출발점 확인 중/);assert.match(html,/위치 공유 대기/)
  assert.match(html,/나, 상대/)
  assert.equal(calls.length,0,'rendering never shares location or saves a meeting')
 })
@@ -149,7 +150,7 @@ test('new workflow renders a direct place stage after menus with six progress st
  assert.ok(React.Children.toArray(workspace.props.children).some(c=>c.type===OrderMeeting))
  stateSlot=undefined
  const html=render(OrderMeeting)
- assert.match(html,/어디서 함께 받을까요/);assert.match(html,/추천 거절 · 채팅에서 다시 정하기/)
+ assert.match(html,/어디서 함께 받을까요/);assert.match(html,/채팅에서 정하기/)
  assert.match(html,/장소/);assert.doesNotMatch(html,/모임 정보 보기/)
  assert.equal(menuStepReady('room',lifecycle.members,discovery.baskets),true)
  assert.equal(calls.length,0)
@@ -161,13 +162,13 @@ test('place agreement requires every current member and rejection prevents next 
  assert.equal(meetingAgreement(lifecycle.state,lifecycle.members).complete,false)
  lifecycle.state.meeting_votes.other='accepted'
  assert.equal(meetingAgreement(lifecycle.state,lifecycle.members).complete,true)
- assert.match(render(OrderMeeting),/장소 확정 · 결제로/)
+ assert.match(render(OrderMeeting),/결제로 계속/)
 })
 test('reject only navigates to chat when the shared decision is saved',async()=>{
  reset();Object.assign(lifecycle.state,{phase:'menu',meeting_required:true,meeting_revision:'revision',meeting_votes:{}})
  const tree=OrderMeeting(props)
- const children=React.Children.toArray(tree.props.children)
- const reject=children.find(c=>c.type==='button'&&c.props.children==='추천 거절 · 채팅에서 다시 정하기')
+ const children=React.Children.toArray(tree.props.footer.props.children)
+ const reject=children.find(c=>c.type==='button'&&c.props.children==='채팅에서 정하기')
  reject.props.onClick();await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(calls,[['meeting-reject',{expected:'revision'}]])
  assert.deepEqual(pushes,['chat'])
@@ -193,4 +194,18 @@ test('withdrawn participants always see refunds even when other members reach th
  discovery.baskets.push({...discovery.baskets[0],user_id:'other'})
  const tree=OrderWorkspace(props)
  assert.ok(React.Children.toArray(tree.props.children).some(c=>c.type===OrderPayment))
+})
+
+test('simplified place screen offers one main place and one acceptance action',async()=>{
+ reset();Object.assign(lifecycle.state,{phase:'menu',meeting_required:true,meeting_revision:'revision',meeting:'참가 후 함께 정하기',meeting_lat:null,meeting_lng:null,meeting_votes:{}})
+ lifecycle.orderPeople.forEach((p,i)=>{p.latitude=36.3665+i*.0002;p.longitude=127.3451;p.location_auto_share=true})
+ lifecycle.mine.location_auto_share=true
+ const html=render(OrderMeeting)
+ assert.equal((html.match(/class="meeting-choice-card"/g)||[]).length,1)
+ assert.match(html,/여기서 받기/);assert.match(html,/채팅에서 정하기/);assert.match(html,/수령 옵션/)
+ assert.doesNotMatch(html,/내 출발점 공유하고 추천받기|공개 수령 장소 후보|추천 거절/)
+ stateSlot=undefined
+ const tree=OrderMeeting(props),primary=React.Children.toArray(tree.props.footer.props.children)[0]
+ primary.props.onClick();await new Promise(r=>setImmediate(r))
+ assert.equal(calls[0][0],'meeting-choose');assert.equal(calls[0][1].meeting,'충남대 중앙도서관 앞')
 })
