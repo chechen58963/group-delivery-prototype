@@ -1,3 +1,4 @@
+import {hasMeeting,meetingRecommendations} from './meetingRecommendations'
 import CheckoutChangeNotice from './CheckoutChangeNotice'
 import PlatformPayment from './PlatformPayment'
 import {platformCheckout,platformPaid,merchantStatus} from './platformCheckout'
@@ -11,7 +12,7 @@ import { useSharedDelivery } from './SharedDelivery'
 import { money } from './MenuDiscoveryContext'
 import { usePreferences } from './AppPreferences'
 import { BasketEditor, SmallIcon } from './MenuDiscovery'
-import { distanceM, midpoint, orderDue, phaseLabel, remainingTransfer, useDeliveryLifecycle } from './DeliveryLifecycle'
+import { distanceM, orderDue, phaseLabel, remainingTransfer, useDeliveryLifecycle } from './DeliveryLifecycle'
 import type { Screen } from './navigationTypes'
 import type { MapPin } from './LocationMap'
 import './order-flow.css'
@@ -25,7 +26,6 @@ import { pickupTimestamp } from './pickupTime'
 import MeetingEditor from './MeetingEditor'
 import PickupMethod, { pickupAgreed } from './PickupMethod'
 import { WalkingRewardReceipt, WalkingReceiptAction, WalkingDepartureAction } from './WalkingRewards'
-import {pickupCandidates} from './userFlow'
 import Icon from './ui/Icon'
 import { Modal } from './ui/Modal'
 import OrderStageReview from './OrderStageReview'
@@ -99,12 +99,13 @@ export function RoomTimeEditor(){
   return <InfoDetails title="주문 예정 시간 변경" summary="방·참가자·메뉴·채팅을 유지하고 시간만 수정"><form key={`${o.selectedId}:${base}`} className="baef-order-form" onChange={feedback.change} onSubmit={submit}>{conflict&&<div className="baef-sync-conflict" role="status"><p>주문 예정 시간이 변경됐어요. 최신 시간을 확인해 주세요.</p><button type="button" className="baef-button secondary" onClick={()=>{setBase(currentTime);setBaseVersion(o.state?.updated_at??null);feedback.reset()}}>최신 시간 불러오기</button></div>}<PickupTimeField value={base}/><p className="baef-muted">리더가 주문을 확정하기 전까지 변경할 수 있어요.</p><button className="baef-button secondary" disabled={o.busy||conflict}>{o.busy?'변경 중…':'이 방의 시간 변경'}</button><SaveFeedback status={feedback.status}/></form></InfoDetails>
 }
 export function MeetingTools(){
-  const o=useDeliveryLifecycle(),s=useSharedDelivery(),{currentLocation}=usePreferences()
+  const o=useDeliveryLifecycle(),s=useSharedDelivery(),{currentLocation}=usePreferences(),d=useMenuDiscovery()
   const [address,setAddress]=useState('')
   const feedback=useSaveFeedback()
   const positions=o.orderPeople.filter(p=>p.latitude!=null&&p.longitude!=null&&o.members.some(m=>m.user_id===p.user_id))
   const points=positions.map(p=>({lat:p.latitude!,lng:p.longitude!}))
-  const candidate=points.length===o.members.length&&points.length>=2?midpoint(points):null
+  const recommendations=meetingRecommendations(points,o.members.length)
+  const candidate=recommendations.center
   const feasible=candidate&&points.every(p=>distanceM(p,candidate)<=400)
   const editable=o.state?.phase==='menu'||o.state?.phase==='payment'
   const pins:MapPin[]=positions.map(p=>({id:p.user_id,point:{x:0,y:0},coordinates:{lat:p.latitude!,lng:p.longitude!},label:s.nickname(p.user_id),symbol:p.user_id===o.uid?'나':s.nickname(p.user_id).slice(0,1),kind:p.user_id===o.uid?'me':'person'}))
@@ -112,13 +113,19 @@ export function MeetingTools(){
   if(candidate&&feasible)pins.push({id:'candidate',point:{x:0,y:0},coordinates:candidate,label:'중간 수령점 후보',symbol:'후보',kind:'meeting'})
   let suggestedDate:string|null=null
   try{const meta=JSON.parse(o.post?.note??'{}');if(typeof meta.starts_at==='string')suggestedDate=meta.starts_at}catch{/* Existing plain-text notes have no suggested date. */}
-  return <InfoDetails id="order-meeting" title="수령 장소" initiallyOpen={o.state?.phase==='menu'&&(!o.state.meeting||!!o.state.nearby_requester&&!o.state.nearby_agreed&&o.state.nearby_requester!==o.uid)} summary={<>{o.state?.meeting||o.post?.meeting||'장소 미정'} · {timingSummary(o.state)}{o.state?.nearby_requester&&!o.state.nearby_agreed&&' · 근처 수령 제안 동의 대기'}</>}>
-    {editable&&o.state&&<MeetingEditor key={o.selectedId} state={o.state} suggestedDate={suggestedDate}/>}
-    <section className="ux-place-candidates"><h3>공개 수령 장소 후보</h3><p className="baef-muted">출발점 기준 직선거리예요. 실제 도보 경로와 출입 가능 여부를 함께 확인해 주세요.</p>{pickupCandidates(points.length?points:currentLocation.coordinates?[currentLocation.coordinates]:[]).map(p=><ActionButton key={p.id} secondary disabled={!editable||!!o.state?.nearby_agreed} onClick={()=>void o.act('meeting',{meeting:p.name,time:null,lat:p.lat,lng:p.lng})}>{p.name} · 최대 약 {Math.max(...p.distances)}m</ActionButton>)}{!points.length&&<p className="baef-muted">내 위치를 확인하면 가까운 후보를 볼 수 있어요. 전원이 위치를 공유하면 모두의 거리를 비교해요.</p>}</section>
+  return <InfoDetails id="order-meeting" title="수령 장소" initiallyOpen={o.state?.phase==='menu'&&(!hasMeeting(o.state.meeting)||!!o.state.nearby_requester&&!o.state.nearby_agreed&&o.state.nearby_requester!==o.uid)} summary={<>{o.state?.meeting||o.post?.meeting||'장소 미정'} · {timingSummary(o.state)}{o.state?.nearby_requester&&!o.state.nearby_agreed&&' · 근처 수령 제안 동의 대기'}</>}>
+    <section className="ux-place-candidates"><h3>함께 모일 중간 장소 추천</h3><p className="baef-muted">출발점 공유 {positions.length}/{o.members.length}명 · 직선거리 기준 각자 최대 400m예요. 실제 도보 경로와 출입 가능 여부를 함께 확인해 주세요.</p>
+      {editable&&o.mine?.latitude==null&&<><ActionButton secondary disabledReason={!d.matchLocation?'상단 위치 설정에서 내 출발점을 먼저 정해 주세요.':''} onClick={()=>{const p=d.matchLocation;if(p)void o.act('share-location',{lat:p.lat,lng:p.lng})}}>내 출발점 공유하고 추천받기</ActionButton><p className="baef-muted">공유한 출발점은 이 모임의 참가자에게만 표시돼요.</p></>}
+      {!recommendations.ready&&<p role="status">{o.members.length<2?'참가자가 수락되면 중간 장소를 추천해요.':`위치 공유 대기 · ${o.members.filter(m=>!positions.some(p=>p.user_id===m.user_id)).map(m=>s.nickname(m.user_id)).join(', ')}님이 출발점을 공유하면 자동으로 추천해요.`}</p>}
+      {recommendations.candidates.map((p,index)=><div key={p.id}><ActionButton secondary disabled={!editable||!!o.state?.nearby_agreed} onClick={()=>void o.act('meeting',{meeting:p.name,time:null,lat:p.lat,lng:p.lng})}>{index===0?'추천 · ':''}{p.name} · 최대 약 {Math.max(...p.distances)}m</ActionButton><p className="baef-muted">{positions.map((person,i)=>`${s.nickname(person.user_id)} ${p.distances[i]}m`).join(' · ')}</p></div>)}
+      {candidate&&<><p className="baef-muted">중간 지점 · {positions.map((person,i)=>`${s.nickname(person.user_id)} 약 ${Math.ceil(distanceM(points[i],candidate))}m`).join(' · ')}</p>{editable&&!o.state?.nearby_agreed&&<ActionButton secondary onClick={()=>void o.act('meeting',{meeting:'중간 지점 · 채팅에서 상세 위치 확인',time:null,lat:candidate.lat,lng:candidate.lng})}>지도 중간 지점 선택</ActionButton>}<p className="baef-muted">중간 지점은 계산된 위치예요. 지도와 채팅에서 안전하게 만날 수 있는 공개 장소인지 확인해 주세요.</p></>}
+      {recommendations.ready&&!recommendations.candidates.length&&<p role="status">{candidate?'400m 안의 등록된 공개 장소가 없어요. 지도 중간 지점을 보고 구체적인 만날 장소를 조율해 주세요.':'모두가 400m 이내로 이동할 수 있는 지점이 없어요. 출발 위치를 확인하거나 채팅에서 다시 조율해 주세요.'}</p>}
+    </section>
     <details className="baef-order-details"><summary>참가자 위치·중간 지점 지도</summary><p className="baef-muted">내 위치 공유는 선택이에요. 공유한 위치는 이 모임의 참가자에게 표시돼요.</p>{!['completed','cancelled'].includes(o.state?.phase??'')&&(o.mine?.latitude!=null?<ActionButton secondary onClick={()=>void o.act('share-location',{})}>내 위치 공유 끄기</ActionButton>:<><button className="baef-button secondary" disabled={currentLocation.loading} onClick={currentLocation.request}>현재 위치 확인</button><ActionButton secondary disabledReason={!currentLocation.coordinates?'현재 위치를 먼저 확인해 주세요.':''} onClick={()=>{const p=currentLocation.coordinates;if(p)void o.act('share-location',{lat:p.lat,lng:p.lng})}}>이 모임에 내 위치 공유</ActionButton></>)}{currentLocation.error&&<p className="baef-error">{currentLocation.error}</p>}
       {!!pins.length&&<div className="baef-order-map"><Suspense fallback={<p>지도 불러오는 중…</p>}><LocationMap pins={pins} onSelect={()=>{}} title="함께 수령할 참가자와 장소" center={pins[0].coordinates}/></Suspense></div>}
-      {candidate&&feasible?<><p className="baef-muted">중간 지점까지 각자 약 {Math.ceil(Math.max(...points.map(p=>distanceM(p,candidate))))}m 이내예요. 직선거리 기준이므로 길과 출입 가능 여부를 함께 확인해 주세요.</p>{editable&&!o.state?.nearby_agreed&&<ActionButton secondary onClick={()=>void o.act('meeting',{meeting:'중간 지점 · 채팅에서 상세 위치 확인',time:null,lat:candidate.lat,lng:candidate.lng})}>중간 지점을 수령 후보로 저장</ActionButton>}</>:<p className="baef-muted">{points.length<o.members.length?'참가자 전원이 위치를 공유하면 중간 지점을 비교할 수 있어요.':'현재 위치들의 중간점은 모두의 400m 범위 안에 들어오지 않아요. 장소를 다시 조율해 주세요.'}</p>}
+
     </details>
+    {editable&&o.state&&<details className="baef-order-details"><summary>다른 장소 직접 입력</summary><MeetingEditor key={o.selectedId} state={o.state} suggestedDate={suggestedDate}/></details>}
     {o.members.length!==2&&o.state?.phase==='menu'&&<p className="baef-muted">내 근처에서 받기는 2인 모임에서 선택할 수 있어요.</p>}{o.members.length===2&&o.state?.phase==='menu'&&<details className="baef-order-details" open={!!o.state.nearby_requester&&!o.state.nearby_agreed}><summary>내 근처에서 받기</summary><p className="baef-muted">배달 주소를 요청자 근처로 정해요. 요청자는 배달비 전액, 이동하는 상대는 배달비 0원이에요. 상대가 동의해야 적용돼요.</p>{o.state.nearby_requester?<><p>{s.nickname(o.state.nearby_requester)}님의 제안 · {o.state.nearby_address}</p><b>{o.state.nearby_agreed?'상대 동의 완료':'상대 동의 대기'}</b>{o.state.nearby_requester!==o.uid&&!o.state.nearby_agreed&&<ActionButton onClick={()=>void o.act('nearby-agree')}>이 장소로 이동하고 배달비 0원에 동의</ActionButton>}<ActionButton secondary onClick={()=>void o.act('nearby-reset')}>제안 취소·다시 조율</ActionButton></>:<><label className="baef-order-field">내 근처 공개 수령 장소<input value={address} maxLength={200} onChange={e=>setAddress(e.target.value)} placeholder="건물 앞 등 만날 수 있는 장소"/></label><ActionButton disabled={!address.trim()} onClick={()=>void o.act('nearby-propose',{address:address.trim()})}>내 근처 수령 제안</ActionButton></>}</details>}
   </InfoDetails>
 }
@@ -128,7 +135,7 @@ export function OrderMenu({pop,push}:{pop:()=>void;push:Navigate}){
   if(!o.post)return <Page title="주문 진행" pop={pop}><p>참여 중인 모임을 선택해 주세요.</p></Page>
   const orders=d.baskets.filter(b=>b.post_id===o.post!.id&&o.members.some(m=>m.user_id===b.user_id)&&b.total>0)
   const amount=orders.reduce((sum,b)=>sum+b.total,0)
-  const meetingReady=!!o.state?.meeting
+  const meetingReady=hasMeeting(o.state?.meeting)
   const platform=platformCheckout(o.state,o.orderPeople)
   const accountReady=platform||!!o.state?.bank&&!!o.state.account&&!!o.state.holder
   const ownMenuSaved=orders.some(b=>b.user_id===o.uid)
@@ -143,7 +150,7 @@ export function OrderMenu({pop,push}:{pop:()=>void;push:Navigate}){
     {o.state?.phase==='menu'&&<><OrderGuide title={guide.title} description={guide.description}/>{guide.target&&guide.target!=='order-confirm'&&<button className="baef-text-action baef-guide-link" onClick={()=>setTool(guide.target==='order-menus'?'menus':guide.target==='order-account'?'account':'meeting')}>{guide.action} →</button>}<ul className="baef-prep-checks"><li data-done={preparation.menusReady}><span>{preparation.menusReady?'✓':'○'}</span>메뉴 {orders.length}/{o.members.length}명</li><li data-done={preparation.meetingReady}><span>{preparation.meetingReady?'✓':'○'}</span>수령 장소</li>{(!!o.state?.nearby_requester||o.state?.pickup_mode==='contactless')&&<li data-done={preparation.pickupReady}><span>{preparation.pickupReady?'✓':'○'}</span>수령 방식 동의</li>}{o.owner&&!platform&&<li data-done={preparation.accountReady}><span>{preparation.accountReady?'✓':'○'}</span>리더 계좌</li>}</ul></>}
     {o.owner&&pendingRequests>0&&<button className="live-order-applicants" onClick={()=>push('applicants')}><Icon name="users" size={23}/><span><b>참가 신청 {pendingRequests}명이 기다려요</b><small>프로필과 후기를 보고 수락해 주세요</small></span><Icon name="chevron" size={18}/></button>}
     <section className="live-order-menu-summary"><div className="baef-section-title"><h2>내 주문 메뉴</h2>{o.state?.phase==='menu'&&<button className="baef-text-action" onClick={()=>setTool('menus')}>{ownBasket?'수정':'메뉴 담기'}<Icon name="edit" size={15}/></button>}</div>{ownBasket?<><p>{ownBasket.items.map(i=>`${i.name} ${i.quantity}개`).join(' · ')}</p><strong>{money(ownBasket.total)}</strong></>:<button className="live-empty-menu" onClick={()=>setTool('menus')}><Icon name="plus" size={22}/>먹고 싶은 메뉴를 담아 주세요</button>}</section>
-    <section className="live-order-meeting-summary"><div className="baef-section-title"><h2>수령 장소</h2><button className="baef-text-action" onClick={()=>setTool('meeting')}>{o.state?.phase==='menu'?'변경':'확인'}</button></div><button className="live-order-summary-row" onClick={()=>setTool('meeting')}><span className="bv-round-icon"><Icon name="pin"/></span><span><b>{o.state?.meeting||o.post.meeting||'함께 정해 주세요'}</b><small>{timingSummary(o.state)} · {o.state?.nearby_agreed?'내 근처 수령':o.state?.pickup_mode==='contactless'?'비대면 수령':'직접 만나기'}</small></span><Icon name="chevron" size={18}/></button>{o.state?.nearby_requester&&!o.state.nearby_agreed&&<button className="live-pickup-pending" onClick={()=>setTool('meeting')}>{o.state.nearby_requester===o.uid?'내 수령 제안을 확인하고 있어요':'내 근처 수령 제안이 왔어요 · 확인하기 →'}</button>}{o.state&&!pickupAgreed(o.state,o.members)&&<button className="live-pickup-pending" onClick={()=>setTool('meeting')}>비대면 수령 안내에 동의해 주세요 →</button>}</section>
+    <section className="live-order-meeting-summary"><div className="baef-section-title"><h2>수령 장소</h2><button className="baef-text-action" onClick={()=>setTool('meeting')}>{o.state?.phase==='menu'?(hasMeeting(o.state.meeting)?'변경':'추천 보기'):'확인'}</button></div><button className="live-order-summary-row" onClick={()=>setTool('meeting')}><span className="bv-round-icon"><Icon name="pin"/></span><span><b>{o.state?.meeting||o.post.meeting||'함께 정해 주세요'}</b><small>{timingSummary(o.state)} · {o.state?.nearby_agreed?'내 근처 수령':o.state?.pickup_mode==='contactless'?'비대면 수령':'직접 만나기'}</small></span><Icon name="chevron" size={18}/></button>{o.state?.nearby_requester&&!o.state.nearby_agreed&&<button className="live-pickup-pending" onClick={()=>setTool('meeting')}>{o.state.nearby_requester===o.uid?'내 수령 제안을 확인하고 있어요':'내 근처 수령 제안이 왔어요 · 확인하기 →'}</button>}{o.state&&!pickupAgreed(o.state,o.members)&&<button className="live-pickup-pending" onClick={()=>setTool('meeting')}>비대면 수령 안내에 동의해 주세요 →</button>}</section>
     {o.owner&&!platform&&o.state?.phase==='menu'&&<button className="live-order-account" onClick={()=>setTool('account')}><Icon name="wallet" size={24}/><span><b>송금받을 계좌</b><small>{accountReady?`${o.state.bank} · ${o.state.holder}`:'아직 등록하지 않았어요'}</small></span>{accountReady?<Icon name="check" size={19}/>:<span className="baef-text-action">등록하기 →</span>}</button>}
     {platform&&<div className="platform-order-note"><Icon name="bag" size={22}/><p>각자 내 금액만 결제하면<br/><b>배프가 가게에 주문을 전달해요.</b></p></div>}
     <button className="live-order-people" onClick={()=>setTool('people')}><Icon name="users" size={23}/><span><b>함께하는 배프 {o.members.length}명</b><small>주문 메뉴·프로필·거래 후기 보기</small></span><Icon name="chevron" size={18}/></button>

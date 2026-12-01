@@ -40,7 +40,7 @@ function load(file){
   cache.set(filename,module.exports);return module.exports
 }
 const {orderPreparation}=load('orderPreparation.ts')
-const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace}=load('OrderScreens.tsx')
+const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace,MeetingTools,OrderMenu}=load('OrderScreens.tsx')
 const {default:StageReview}=load('OrderStageReview.tsx')
 const props={pop(){},push:screen=>pushes.push(screen)}
 const render=(Component,extra={})=>renderToStaticMarkup(React.createElement(Component,{...props,...extra}))
@@ -116,4 +116,27 @@ test('workspace review opens the selected stage without changing the current sta
  assert.equal(review.props.screen,'receipt')
  assert.equal(lifecycle.state.phase,'completed')
  assert.deepEqual(calls,[]);assert.deepEqual(pushes,[])
+})
+
+test('deferred meeting blocks order finalization and opens recommendations rather than a ready state',()=>{
+ reset();lifecycle.state.phase='menu';lifecycle.state.meeting='참가 후 함께 정하기';lifecycle.post.status='closed';lifecycle.orderPeople[1].food_total=4000
+ discovery.baskets.push({...discovery.baskets[0],user_id:'other'})
+ const html=render(OrderMenu)
+ assert.match(html,/수령 장소를 정해 주세요/);assert.match(html,/추천 보기/)
+ assert.doesNotMatch(html,/준비를 마쳤어요/)
+})
+test('meeting recommendations wait for missing people and use explicit origin sharing',()=>{
+ reset();lifecycle.state.phase='menu';lifecycle.state.meeting='참가 후 함께 정하기';discovery.matchLocation={lat:36.365,lng:127.345}
+ const tree=MeetingTools(),html=renderToStaticMarkup(tree)
+ assert.match(html,/내 출발점 공유하고 추천받기/);assert.match(html,/위치 공유 대기/)
+ assert.match(html,/나, 상대/)
+ assert.equal(calls.length,0,'rendering never shares location or saves a meeting')
+})
+test('shared origins show recommendations with each person distance',()=>{
+ reset();lifecycle.state.phase='menu';lifecycle.state.meeting='참가 후 함께 정하기'
+ lifecycle.orderPeople.forEach((p,i)=>{p.latitude=36.3665+i*0.0002;p.longitude=127.3451})
+ const html=render(MeetingTools)
+ assert.match(html,/충남대 중앙도서관 앞/);assert.match(html,/나 \d+m · 상대 \d+m/)
+ assert.match(html,/지도 중간 지점 선택/)
+ assert.equal(calls.length,0,'recommendations do not overwrite selected place automatically')
 })

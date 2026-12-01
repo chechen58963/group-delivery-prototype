@@ -25,7 +25,7 @@ export function orderPreparation(input: PreparationInput) {
   const problems:PreparationGuide[]=[]
   if(!input.ownMenuSaved)problems.push({title:'내 메뉴를 골라 저장해 주세요',description:'먹고 싶은 메뉴와 수량을 확인하고 저장해 주세요.',target:'order-menus',action:'내 메뉴 고르기'})
   if(memberCount<2)problems.push({title:'함께 주문할 배프가 한 명 더 필요해요',description:owner?'신청자를 확인하고 함께할 배프를 수락해 주세요.':'리더가 다른 참가자를 수락하면 함께 주문할 수 있어요.'})
-  if(!meetingReady)problems.push({title:'수령 장소를 정해 주세요',description:'채팅에서 합의한 장소를 저장해 주세요.',target:'order-meeting',action:'수령 장소 설정'})
+  if(!meetingReady)problems.push({title:'수령 장소를 정해 주세요',description:'각자의 출발점을 공유하고 중간 장소 추천을 확인해 주세요. 합의한 장소를 저장하면 다음 단계로 이어져요.',target:'order-meeting',action:'수령 장소 설정'})
   if(!contactlessAgreed)problems.push({title:'비대면 수령 안내에 동의해 주세요',description:'놓을 위치와 음식 구분 방법을 확인해 주세요. 모두 동의해야 주문할 수 있어요.',target:'order-pickup',action:'비대면 수령 안내 확인'})
   if(nearbyPending)problems.push({title:input.nearbyRequesterIsMe?'상대의 수령 제안 동의를 기다려요':'내 근처 수령 제안을 확인해 주세요',description:'장소와 배달비 분담에 동의하거나 제안을 취소해야 주문을 확정할 수 있어요.',target:'order-meeting',action:'수령 제안 확인'})
   if(input.transferReviewPending)problems.push({title:'취소한 참가자의 송금 여부를 먼저 확인해 주세요.',description:'확인 중인 송금이 있어요. 기존 송금 주문의 입금·환불 확인을 마친 뒤 주문을 확정해 주세요.'})

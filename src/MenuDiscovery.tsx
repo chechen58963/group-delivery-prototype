@@ -1,3 +1,4 @@
+import {DEFERRED_MEETING} from './meetingRecommendations'
 import {displayStoreName} from './storeNames'
 import Icon from './ui/Icon'
 import {matchingOfferAvailable,orderNotificationKind} from './discoveryClarity'
@@ -21,9 +22,9 @@ import { matchPrompts } from './matchPrompts'
 import { foodPhotoSource } from './foodPhotos'
 import { OrderRouteSteps } from './OrderGuide'
 import { ButtonHint, SaveFeedback, relativeDateTime, useSaveFeedback } from './uiFeedback'
-import {originName,pickupPlaces} from './userFlow'
+import {originName} from './userFlow'
 import {validPublicPickup} from './publicPickup'
-import {pickupNameConfirmed,restorePickupConfirmation,storeRecruitments} from './discoverySelection'
+import {restorePickupConfirmation,storeRecruitments} from './discoverySelection'
 import {recruitmentPlan,timeLabel} from './orderTiming'
 import {useNow} from './useNow'
 import './discovery-selection.css'
@@ -108,16 +109,16 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
       return restorePickupConfirmation(saved)
     }
     const slot=initialDeliverySlot(d.day,d.hour),cutoff=deliveryWindow(slot.deliveryDay,slot.deliveryClock)!.start
-    return {quantities:{},goal:String(store.goal_amount),maxMembers:2,fee:'3000',meeting:areaName(d.area),note:'',...slot,deadline:recruitmentDeadline(cutoff),publicPoint:null}
+    return {quantities:{},goal:String(store.goal_amount),maxMembers:2,fee:'3000',meeting:DEFERRED_MEETING,note:'',...slot,deadline:recruitmentDeadline(cutoff),publicPoint:null}
   })
-  const {quantities,goal,maxMembers,fee,meeting,note,deliveryDay,deliveryClock,deadline,publicPoint}=draft
-  const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[mapOpen,setMapOpen]=useState(false),[step,setStep]=useState(0)
+  const {quantities,goal,maxMembers,fee,note,deliveryDay,deliveryClock,deadline}=draft
+  const [pending,setPending]=useState(false),[problem,setProblem]=useState(''),[step,setStep]=useState(0)
   const groups:typeof s.posts=[]
   const [newOpen,setNewOpen]=useState(!groups.length)
   const submitted=useRef(false),title=useRef<HTMLButtonElement>(null),existing=useRef<HTMLElement>(null)
   useEffect(()=>{title.current?.focus()},[])
   useEffect(()=>{if(!submitted.current)d.persistDraft(draftKey,draft)},[draftKey,draft])
-  function update<K extends keyof StoreDraft>(key:K,value:StoreDraft[K]){setDraft(v=>({...v,[key]:value}));if(key==='meeting'&&publicPoint)setMapOpen(true);setProblem('')}
+  function update<K extends keyof StoreDraft>(key:K,value:StoreDraft[K]){setDraft(v=>({...v,[key]:value}));setProblem('')}
   function updateDelivery(key:'deliveryDay'|'deliveryClock',value:string){
     setDraft(previous=>{const next={...previous,[key]:value},prior=deliveryWindow(previous.deliveryDay,previous.deliveryClock),chosen=deliveryWindow(next.deliveryDay,next.deliveryClock),cutoff=new Date(previous.deadline)
       if (chosen && (!Number.isFinite(cutoff.getTime()) || cutoff.getTime() <= Date.now()
@@ -130,8 +131,7 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
   const items=menuChoices(store.menus,quantities)
   const quantity=items.reduce((v,m)=>v+m.quantity,0)
   const reason=s.active?'진행 중인 주문을 먼저 확인해 주세요.':!sum?'메뉴를 하나 이상 담아주세요.':menuOptionReason(store.store_name,store.menus,quantities,d.menuOptionsReady)
-  const pickupConfirmed=pickupNameConfirmed(draft)
-  const locationReason=!targetPostId&&step===1?(!validPublicPickup(publicPoint)?'주변 목록과 지도에 표시할 공개 수령점을 선택해 주세요.':!pickupConfirmed?'수령 장소명과 지도 위치가 맞는지 확인해 주세요.':''):''
+  const locationReason=''
   const window=deliveryWindow(deliveryDay,deliveryClock)
   const selectedPost=targetPostId?s.rawPosts.find(p=>p.id===targetPostId):null
   const selectedState=targetPostId?o.states.find(v=>v.post_id===targetPostId):null
@@ -139,7 +139,7 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
   const baseBill=estimatedBill(sum,selectedPost?.delivery_fee??Number(fee),previewPeople)
   const agreedFee=selectedState?.nearby_agreed?(selectedState.nearby_requester===s.session?.user.id?selectedPost?.delivery_fee??0:0):null
   const bill=agreedFee==null?baseBill:{share:agreedFee,total:sum+agreedFee,saving:Math.max(0,(selectedPost?.delivery_fee??0)-agreedFee)}
-  const previewPoint=selectedPost?.pickup_lat!=null&&selectedPost.pickup_lng!=null?{lat:selectedPost.pickup_lat,lng:selectedPost.pickup_lng}:targetPostId?null:publicPoint
+  const previewPoint=selectedPost?.pickup_lat!=null&&selectedPost.pickup_lng!=null?{lat:selectedPost.pickup_lat,lng:selectedPost.pickup_lng}:null
   const previewDistance=previewPoint&&d.matchLocation?Math.ceil(distanceM(previewPoint,d.matchLocation)):null
   const today=new Date(),tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1)
   const deliveryDays=[{day:pickupDay(today),label:'오늘'},{day:pickupDay(tomorrow),label:'내일'}]
@@ -149,7 +149,6 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
   const submit=async(postId?:string)=>{
     if(!s.session){s.setLoginOpen(true);return}
     if(reason||pending||s.busy)return
-    if(!postId&&!pickupConfirmed){setProblem(validPublicPickup(publicPoint)?'수령 장소명과 지도 핀이 같은 장소인지 확인해 주세요.':'공개 장소를 선택하거나 지도에 수령점을 지정해 주세요.');setMapOpen(true);return}
     setPending(true);setProblem('')
     const target=Number(goal),cutoff=new Date(deadline),deliveryFee=Number(fee)
     if(postId){const room=s.rawPosts.find(p=>p.id===postId);if(!room||room.status!=='open'||new Date(room.deadline).getTime()<=Date.now()){setProblem('이 모집은 마감됐어요. 다른 모집을 선택해 주세요.');setPending(false);return}}
@@ -158,12 +157,12 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
     if (!postId && (!Number.isFinite(cutoff.getTime()) || cutoff.getTime() <= Date.now() || cutoff >= window!.start || cutoff.getTime() > Date.now() + 7 * 86400000)) {
       setProblem('모집 마감은 지금부터 7일 이내로, 주문 예정 시각보다 앞서게 정해 주세요.');setPending(false);return
     }
-    if (!postId && (!Number.isInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 100000 || !meeting.trim())) {
-      setProblem('배달비와 수령 장소를 확인해 주세요.');setPending(false);return
+    if (!postId && (!Number.isInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 100000)) {
+      setProblem('배달비를 확인해 주세요.');setPending(false);return
     }
     try{
       const result=await s.act(postId?'apply':'create',postId??null,postId?{}:{restaurant:store.store_name,category:store.menu_key==='coffee'?'카페':store.menu_key==='burger'?'버거':'패스트푸드',max_members:maxMembers,
-        deadline:cutoff.toISOString(),delivery_fee:deliveryFee,min_order:target,meeting:meeting.trim(),...(publicPoint?{pickup_lat:publicPoint.lat,pickup_lng:publicPoint.lng}:{}),
+        deadline:cutoff.toISOString(),delivery_fee:deliveryFee,min_order:target,meeting:DEFERRED_MEETING,
         note:JSON.stringify({format:'campus-v1',text:`${relativeDateTime(window!.start)} 주문 예정이에요.\n${note.trim()}`,currentAmount:sum,deliveryTime:window!.label,area_id:d.area,starts_at:window!.start.toISOString(),ends_at:window!.end.toISOString()})})
       if(!result)return
       const saved=await d.saveBasket(result,items)
@@ -184,14 +183,14 @@ function StoreOrderSheet({store,close,push,targetPostId}:{store:MenuStore;close:
         <AmountField label="목표 주문금액" min={1} value={goal} onChange={v=>update('goal',v)}/>
         <div className="baef-more-conditions"><div className="baef-order-form">
           <fieldset className="baef-slot-fields"><legend>모집 마감</legend><div className="baef-deadline-fields"><label>날짜<select aria-label="모집 마감 날짜" value={deadlineFields.day} onChange={e=>update('deadline',`${e.target.value}T${deadlineFields.clock}`)}>{deadlineFields.days.map(day=><option key={day.value} value={day.value}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 마감 시각" type="time" step="60" value={deadlineFields.clock} onChange={e=>update('deadline',`${deadlineFields.day}T${e.target.value}`)}/></label></div></fieldset><AmountField label="총 배달비" max={100000} kind="fee" value={fee} onChange={v=>update('fee',v)}/>
-          <fieldset className="baef-slot-fields"><legend>주문 예정 시간</legend><div><label>날짜<select aria-label="모집 주문 예정 날짜" value={deliveryDay} onChange={e=>updateDelivery('deliveryDay',e.target.value)}>{deliveryDays.map(day=><option key={day.day} value={day.day}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 주문 예정 시각" type="time" step="60" value={deliveryClock} onChange={e=>updateDelivery('deliveryClock',e.target.value)}/></label></div></fieldset><label>수령 제안 장소<input value={meeting} maxLength={200} onChange={e=>update('meeting',e.target.value)}/></label><label>기타 전달사항<textarea value={note} maxLength={500} onChange={e=>update('note',e.target.value)}/></label>
+          <fieldset className="baef-slot-fields"><legend>주문 예정 시간</legend><div><label>날짜<select aria-label="모집 주문 예정 날짜" value={deliveryDay} onChange={e=>updateDelivery('deliveryDay',e.target.value)}>{deliveryDays.map(day=><option key={day.day} value={day.day}>{day.label}</option>)}</select></label><label>시간<input aria-label="모집 주문 예정 시각" type="time" step="60" value={deliveryClock} onChange={e=>updateDelivery('deliveryClock',e.target.value)}/></label></div></fieldset><label>기타 전달사항<textarea value={note} maxLength={500} onChange={e=>update('note',e.target.value)}/></label>
         </div></div>
-        </div></details><p className="baef-muted">{meeting} · {window?relativeDateTime(window.start):'주문 시간 선택 필요'}<br/>배달비 총 {money(Number(fee)||0)} · 마감 {relativeDateTime(deadline)}</p>
+        </div></details><p className="baef-muted">참가 후 중간 장소 추천 · {window?relativeDateTime(window.start):'주문 시간 선택 필요'}<br/>배달비 총 {money(Number(fee)||0)} · 마감 {relativeDateTime(deadline)}</p>
       </div></details>}
-      {!targetPostId&&step===1&&<section className="baef-public-pickup" aria-label="공개 수령점 선택"><h3>어디서 함께 받을까요?</h3><p>선택한 공개 장소가 주변 모집 목록과 지도에 표시돼요.</p><div className="baef-public-place-options">{pickupPlaces.map(place=><button key={place.id} aria-pressed={publicPoint?.lat===place.lat&&publicPoint?.lng===place.lng} onClick={()=>{setDraft(v=>({...v,meeting:place.name,publicPoint:{lat:place.lat,lng:place.lng},pickupConfirmation:{name:place.name,lat:place.lat,lng:place.lng}}));setProblem('')}}>{place.name}</button>)}</div><button className="baef-text-action" aria-expanded={mapOpen} onClick={()=>setMapOpen(v=>!v)}>{mapOpen?'지도 접기':'다른 공개 장소를 지도에서 지정'}</button>{mapOpen&&<><p className="baef-muted">모집에 공개할 위치예요. 함께 만날 공개 장소를 선택해 주세요.</p><Suspense fallback={<p>지도 불러오는 중…</p>}><MatchLocationPicker point={publicPoint} onChange={point=>{setDraft(v=>({...v,publicPoint:point,meeting:v.meeting.trim()||'지도에 지정한 공개 수령점',pickupConfirmation:undefined}));setProblem('')}}/></Suspense></>}{validPublicPickup(publicPoint)?pickupConfirmed?<p className="baef-muted">✓ 장소명·지도 위치 확인 완료 · {meeting}</p>:<div className="baef-pickup-confirm" role="status"><b>장소명과 지도 핀을 함께 확인해 주세요</b><label>이 지도 핀의 수령 장소명<input value={meeting} maxLength={200} onChange={e=>update('meeting',e.target.value)} placeholder="함께 만날 공개 장소 이름"/></label><p>지도 위치 · {publicPoint!.lat.toFixed(5)}, {publicPoint!.lng.toFixed(5)}<br/>장소명을 바꿔도 지도 핀은 이동하지 않아요. 다른 장소라면 지도를 눌러 핀도 옮겨 주세요.</p>{!mapOpen&&<button className="baef-text-action" onClick={()=>setMapOpen(true)}>지도 위치 확인하기</button>}<button className="baef-button secondary" disabled={!meeting.trim()||!mapOpen} onClick={()=>{setDraft(v=>({...v,pickupConfirmation:{name:v.meeting.trim(),lat:v.publicPoint!.lat,lng:v.publicPoint!.lng}}));setProblem('')}}>이 장소명과 지도 위치가 맞아요</button></div>:<p className="baef-button-hint">공개 장소를 하나 선택해야 모집을 등록할 수 있어요.</p>}</section>}
+      {!targetPostId&&step===1&&<section className="baef-public-pickup" aria-label="참가 후 장소 추천"><h3>모이면 중간 장소를 추천해요</h3><p>지금은 수령 장소를 정하지 않아도 돼요. 참가자가 수락된 뒤 각자의 출발점을 공유하면, 모두가 400m 이내로 이동할 수 있는 중간 지점과 공개 장소를 추천해요.</p><p className="baef-muted">추천을 함께 확인하고 수령 장소를 선택한 뒤 주문을 확정해요.</p></section>}
       {!targetPostId&&step===1&&<LeaderRewardBenefit/>}
-      {!targetPostId&&step===1&&(newOpen||!groups.length)&&<section className="baef-recruit-preview" aria-label="등록할 모집 조건"><h3>이 조건으로 모집해요</h3><dl><dt>모집 인원</dt><dd>나 포함 {maxMembers}명</dd><dt>목표 주문금액</dt><dd>{money(Number(goal)||0)}</dd><dt>모집 마감</dt><dd>{relativeDateTime(deadline)}</dd><dt>주문 예정</dt><dd>{window?relativeDateTime(window.start):'시간 선택 필요'}</dd><dt>수령 제안 장소</dt><dd>{meeting.trim()||'장소 입력 필요'}</dd><dt>전체 배달비</dt><dd>{money(Number(fee)||0)}</dd></dl></section>}
-      {sum>0&&(!!targetPostId||step===1)&&(!!targetPostId||newOpen||!groups.length)&&<section className="baef-estimate" aria-label="참가 전 예상 비용"><h3>내 예상 부담</h3><dl><dt>음식값</dt><dd>{money(sum)}</dd><dt>배달비 · {agreedFee!=null?'합의한 수령 방식':`${previewPeople}명 균등 분담`}</dt><dd>{money(bill.share)}</dd><dt className="baef-estimate-total">예상 합계</dt><dd className="baef-estimate-total">{money(bill.total)}</dd></dl><p className="baef-estimate-saving">혼자 배달비를 낼 때보다 약 {money(bill.saving)} 절약</p><p>{previewDistance!=null?`수령점까지 직선 약 ${previewDistance}m`:previewPoint?'출발 위치를 정하면 수령점까지 거리를 볼 수 있어요.':'수령점을 지도에 정하면 이동거리를 확인할 수 있어요.'}<br/>{selectedState?.nearby_agreed?'내 근처 수령 합의가 있어요. 참가 후 확정된 분담액을 확인해 주세요.':'모집 인원과 수령 방식이 확정되면 최종 금액을 안내해요.'}</p></section>}
+      {!targetPostId&&step===1&&(newOpen||!groups.length)&&<section className="baef-recruit-preview" aria-label="등록할 모집 조건"><h3>이 조건으로 모집해요</h3><dl><dt>모집 인원</dt><dd>나 포함 {maxMembers}명</dd><dt>목표 주문금액</dt><dd>{money(Number(goal)||0)}</dd><dt>모집 마감</dt><dd>{relativeDateTime(deadline)}</dd><dt>주문 예정</dt><dd>{window?relativeDateTime(window.start):'시간 선택 필요'}</dd><dt>수령 제안 장소</dt><dd>참가 후 중간 장소 추천</dd><dt>전체 배달비</dt><dd>{money(Number(fee)||0)}</dd></dl></section>}
+      {sum>0&&(!!targetPostId||step===1)&&(!!targetPostId||newOpen||!groups.length)&&<section className="baef-estimate" aria-label="참가 전 예상 비용"><h3>내 예상 부담</h3><dl><dt>음식값</dt><dd>{money(sum)}</dd><dt>배달비 · {agreedFee!=null?'합의한 수령 방식':`${previewPeople}명 균등 분담`}</dt><dd>{money(bill.share)}</dd><dt className="baef-estimate-total">예상 합계</dt><dd className="baef-estimate-total">{money(bill.total)}</dd></dl><p className="baef-estimate-saving">혼자 배달비를 낼 때보다 약 {money(bill.saving)} 절약</p><p>{previewDistance!=null?`수령점까지 직선 약 ${previewDistance}m`:previewPoint?'출발 위치를 정하면 수령점까지 거리를 볼 수 있어요.':'참가 후 출발점을 공유하면 중간 장소와 이동거리를 확인해요.'}<br/>{selectedState?.nearby_agreed?'내 근처 수령 합의가 있어요. 참가 후 확정된 분담액을 확인해 주세요.':'모집 인원과 수령 방식이 확정되면 최종 금액을 안내해요.'}</p></section>}
       {problem&&<p className="baef-error" role="alert">{problem}</p>}{d.error&&<p className="baef-error" role="alert">{d.error}</p>}
     </div>
     <footer className="baef-sheet-footer">{quantity>0&&(billKnown?<div className="baef-footer-bill"><span>음식값 {money(sum)}</span><span>+ {agreedFee!=null?'합의한 배달비':`${previewPeople}명 균등 분담 시 배달비`} {money(bill.share)}</span></div>:<p className="baef-footer-bill">참가할 모집을 고르면 배달비를 확인할 수 있어요.</p>)}<div className="baef-sheet-total"><span>메뉴 {quantity}개 · {billKnown?'내 예상 합계':'음식값'}</span><b>{money(billKnown&&quantity>0?bill.total:sum)}</b></div>
