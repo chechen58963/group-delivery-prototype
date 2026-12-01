@@ -1,4 +1,6 @@
-import {platformCheckout} from './platformCheckout'
+import {platformCheckout,platformPaid} from './platformCheckout'
+import {orderHistoryDate} from './discoveryClarity'
+import './discovery-clarity.css'
 import {displayStoreName} from './storeNames'
 import OrderSuggestions from './OrderSuggestionsPanel'
 import OrderWishEditor from './OrderWishEditor'
@@ -9,7 +11,7 @@ import CancelOrderControl from './CancelOrderControl'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSharedDelivery } from './SharedDelivery'
 import { useMenuDiscovery, FOOD_CHOICES, money, formatWindow, type MenuStore } from './MenuDiscoveryContext'
-import { distanceM, phaseLabel, useDeliveryLifecycle } from './DeliveryLifecycle'
+import { distanceM, phaseLabel, orderDue, useDeliveryLifecycle } from './DeliveryLifecycle'
 import { LocationChoice, StoreSheet } from './MenuDiscovery'
 import StoreBrand from './StoreBrand'
 import RecruitmentProgress from './RecruitmentProgress'
@@ -102,7 +104,7 @@ export function LiveExplore({ push, compact = false }: { push: Navigate; compact
   const pins: MapPin[] = groups.flatMap(p => { const point = pointFor(p.sharedId); return point ? [{ id: String(p.id), point: { x: 0, y: 0 }, coordinates: point, label: displayStoreName(p.restaurant), symbol: '모집', kind: 'post' as const }] : [] })
   if (d.matchLocation) pins.push({ id: 'me', point: { x: 0, y: 0 }, coordinates: d.matchLocation, label: '내 출발 위치', symbol: '나', kind: 'me' })
   const activeTx = s.activeTx, phase = o.states.find(v => v.post_id === activeTx?.post.sharedId)?.phase
-  const next = activeTx ? orderNextStep({ role: activeTx.role, application: activeTx.application, phase, platform:platformCheckout(o.states.find(v=>v.post_id===activeTx.post.sharedId),o.people.filter(v=>v.post_id===activeTx.post.sharedId)),count: activeTx.people.length, virtualLeader:s.isVirtual?.(s.rawPosts.find(p=>p.id===activeTx.post.sharedId)?.owner_id??'') }) : null
+  const next = activeTx ? orderNextStep({ role: activeTx.role, application: activeTx.application, phase, paymentComplete:!!o.people.find(p=>p.post_id===activeTx.post.sharedId&&p.user_id===s.session?.user.id&&platformPaid(p)), reviewsAvailable:s.members.some(m=>m.post_id===activeTx.post.sharedId&&m.status==='accepted'&&m.user_id!==s.session?.user.id&&!s.isVirtual?.(m.user_id)), platform:platformCheckout(o.states.find(v=>v.post_id===activeTx.post.sharedId),o.people.filter(v=>v.post_id===activeTx.post.sharedId)),count: activeTx.people.length, virtualLeader:s.isVirtual?.(s.rawPosts.find(p=>p.id===activeTx.post.sharedId)?.owner_id??'') }) : null
   const loading = s.initializing || !!s.session && !s.ready
   return <div ref={scroll} className="baef-scroll live-explore-scroll" onScroll={e => d.saveListScroll(e.currentTarget.scrollTop)}><div className={`bv-page bv-browse live-explore ${compact ? 'compact' : ''}`}>
     <div className="live-location"><LocationChoice /></div>
@@ -158,7 +160,7 @@ export function LiveExplore({ push, compact = false }: { push: Navigate; compact
       ['배달비 나누기', '내 메뉴값과 나눈 배달비를 결제해요'],
       ['가까운 곳에서 받기', '약속한 장소에서 내 음식을 받아요'],
     ].map(([title, text], i) => <li key={title}><i>{i + 1}</i><span><b>{title}</b><small>{text}</small></span></li>)}</ol><p>조금 걷고, 함께 아끼는<br />우리 동네 주문 습관.</p></aside></div>
-    <section className="live-store-preview"><div className="bv-section-title"><h2>가게부터 골라볼까요?</h2><button className="bv-text-button" onClick={() => push('create')}>모두 보기<Icon name="chevron" size={15} /></button></div><div className="live-brand-grid">{matchingStores.map(c => <button key={c.store_name} onClick={() => setStore(c)}><StoreBrand name={c.store_name} fallback={<Icon name="bag" size={30} />} /><b>{displayStoreName(c.store_name)}</b><small>메뉴 {c.menus.length}개</small></button>)}</div>{!matchingStores.length && <p className="baef-muted">검색 조건에 맞는 가게가 없어요.</p>}</section>
+    <section className="live-store-preview"><div className="bv-section-title"><h2>가게부터 골라볼까요?</h2><button className="bv-text-button" onClick={() => push('category')}>모두 보기<Icon name="chevron" size={15} /></button></div><div className="live-brand-grid">{matchingStores.map(c => <button key={c.store_name} onClick={() => setStore(c)}><StoreBrand name={c.store_name} fallback={<Icon name="bag" size={30} />} /><b>{displayStoreName(c.store_name)}</b><small>메뉴 {c.menus.length}개</small></button>)}</div>{!matchingStores.length && <p className="baef-muted">검색 조건에 맞는 가게가 없어요.</p>}</section>
     <div className="bv-preferences-link"><button onClick={() => openPreferences()}><Icon name="bell" size={21} /><span><b>{d.suggestionsReady?'내 메뉴·타협 범위 설정':d.intent ? '관심 메뉴 알림을 기다리고 있어요' : '아직 뭘 먹을지 고민된다면?'}</b><small>먹고 싶은 메뉴가 겹치면 알려드려요</small></span><Icon name="chevron" size={17} /></button></div>
     {d.error && <p className="baef-error" role="alert">{d.error}</p>}
     {store && <StoreSheet store={store} close={() => setStore(null)} push={push} />}
@@ -178,16 +180,25 @@ export function LiveMenuPreferences({ close, search }: { close: () => void; sear
     {d.intent && <div className="live-interest-current"><p>{formatWindow(d.intent.starts_at, d.intent.ends_at)} 알림 신청 중</p><button className="baef-text-cancel" disabled={d.saving} onClick={() => void d.cancel()}>알림 신청 취소</button></div>}{d.error && <p role="alert" className="baef-error">{d.error}</p>}
   </Modal>
 }
-export function LiveStorePicker({ push, pop }: { push: Navigate; pop: () => void }) {
+export function LiveStorePicker({ push, pop, browse=false }: { push: Navigate; pop: () => void; browse?:boolean }) {
   const d = useMenuDiscovery(), s = useSharedDelivery(), [store, setStore] = useState<MenuStore | null>(null), [query, setQuery] = useState(''), [category, setCategory] = useState('all')
   const found = d.catalog.filter(c => (category === 'all' || c.menu_key === category) && `${displayStoreName(c.store_name)} ${c.menus.map(m => m.name).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()))
-  return <div className="baef-scroll"><div className="bv-page live-store-picker"><button className="baef-back" onClick={pop}><Icon name="back" size={18} />뒤로</button><span className="bv-eyebrow">1 / 3 · 가게 선택</span><h1 className="bv-screen-heading">어디서 주문할까요?</h1><p className="baef-muted">가게를 고르고 내 메뉴를 담으면 모집을 시작할 수 있어요.</p>{s.active && <div className="bv-active-strip"><span>참여 중인 주문을 먼저 마쳐 주세요.</span><button onClick={() => push('orders')}>내 주문 보기 →</button></div>}<OrderJourney/><div className="bv-search"><Icon name="search" size={20} /><input type="search" aria-label="주문할 가게 검색" placeholder="가게 또는 메뉴 검색" value={query} onChange={e => setQuery(e.target.value)} /></div><LiveCategories value={category} change={setCategory} /><div className="live-store-grid">{found.map(c => <button key={c.store_name} disabled={s.active} onClick={() => setStore(c)}><StoreBrand name={c.store_name} fallback={<Icon name="bag" size={32} />} /><span><small>{FOOD_CHOICES.find(f => f.id === c.menu_key)?.name}</small><h2>{displayStoreName(c.store_name)}</h2><p>메뉴 {c.menus.length}개 · 목표 {money(c.goal_amount)}</p></span><Icon name="chevron" size={19} /></button>)}</div>{!found.length && <div className="bv-empty"><h2>검색한 가게가 없어요</h2><button className="baef-text-action" onClick={() => { setQuery(''); setCategory('all') }}>검색 조건 지우기</button></div>}{store && <StoreSheet intent="create" store={store} close={() => setStore(null)} push={push} />}</div></div>
+  return <div className="baef-scroll"><div className="bv-page live-store-picker"><button className="baef-back" onClick={pop}><Icon name="back" size={18} />뒤로</button><span className="bv-eyebrow">{browse?'가게 둘러보기':'1 / 3 · 가게 선택'}</span><h1 className="bv-screen-heading">{browse?'모든 가게':'어디서 주문할까요?'}</h1><p className="baef-muted">{browse?'가게를 고르면 열린 모집에 참가하거나 새 모집을 시작할 수 있어요.':'가게를 고르고 내 메뉴를 담으면 모집을 시작할 수 있어요.'}</p>{s.active && <div className="bv-active-strip"><span>참여 중인 주문을 먼저 마쳐 주세요.</span><button onClick={() => push('orders')}>내 주문 보기 →</button></div>}<OrderJourney/><div className="bv-search"><Icon name="search" size={20} /><input type="search" aria-label="주문할 가게 검색" placeholder="가게 또는 메뉴 검색" value={query} onChange={e => setQuery(e.target.value)} /></div><LiveCategories value={category} change={setCategory} /><div className="live-store-grid">{found.map(c => <button key={c.store_name} disabled={!browse&&s.active} onClick={() => setStore(c)}><StoreBrand name={c.store_name} fallback={<Icon name="bag" size={32} />} /><span><small>{FOOD_CHOICES.find(f => f.id === c.menu_key)?.name}</small><h2>{displayStoreName(c.store_name)}</h2><p>메뉴 {c.menus.length}개 · 목표 {money(c.goal_amount)}</p></span><Icon name="chevron" size={19} /></button>)}</div>{!found.length && <div className="bv-empty"><h2>검색한 가게가 없어요</h2><button className="baef-text-action" onClick={() => { setQuery(''); setCategory('all') }}>검색 조건 지우기</button></div>}{store && <StoreSheet intent={browse?undefined:"create"} store={store} close={() => setStore(null)} push={push} />}</div></div>
 }
 export function LiveOrders({ push }: { push: Navigate }) {
-  const s = useSharedDelivery(), o = useDeliveryLifecycle()
-  const participated = s.rawPosts.filter(p => s.members.some(m => m.post_id === p.id && m.user_id === s.session?.user.id)).sort((a, b) => new Date(b.deadline).getTime() - new Date(a.deadline).getTime())
-  return <div className="baef-scroll"><div className="bv-page live-orders"><span className="bv-eyebrow">함께한 한 끼의 기록</span><h1 className="bv-screen-heading">내 주문</h1>{!s.session ? <div className="bv-empty"><Icon name="bag" size={32} /><h2>로그인하고 내 주문을 확인해요</h2><button className="baef-button" onClick={() => s.setLoginOpen(true)}>로그인</button></div> : <div className="live-order-history">{participated.map(p => {
-    const state = o.states.find(v => v.post_id === p.id), member = s.members.find(m => m.post_id === p.id && m.user_id === s.session?.user.id)!, active = member.active && !['completed', 'cancelled'].includes(p.status), image = liveStorePhoto(p.restaurant), target = member.status === 'withdrawn' || state?.phase === 'cancelled' ? 'payment' : member.status === 'accepted' ? 'order' : 'detail'
-    return <article className="baef-order-list-item" key={p.id}><button onClick={() => { s.selectPost(s.numberFor(p.id)); push(target) }}>{image && <img src={image} alt="" />}<span><small data-active={active}>{member.status === 'pending' && member.active ? '수락 대기' : member.status === 'rejected' ? '신청 거절' : member.status === 'withdrawn' ? '참가 취소' : state ? phaseLabel[state.phase] : active ? '모집 중' : '참가 종료'}</small><h2>{displayStoreName(p.restaurant)}</h2><p>{p.member_count}명 · {p.meeting}</p></span><Icon name="chevron" size={20} /></button><CancelOrderControl postId={p.id}/></article>
-  })}{!participated.length && <div className="bv-empty"><Icon name="bag" size={32} /><h2>아직 함께한 주문이 없어요</h2><p>먹고 싶은 메뉴가 있는 모집을 찾아보세요.</p><button className="baef-button" onClick={() => push('main')}>모집 둘러보기</button></div>}</div>}</div></div>
+  const s=useSharedDelivery(),o=useDeliveryLifecycle(),d=useMenuDiscovery()
+  const rows=s.rawPosts.flatMap(p=>{
+    const member=s.members.find(m=>m.post_id===p.id&&m.user_id===s.session?.user.id)
+    if(!member)return []
+    const state=o.states.find(v=>v.post_id===p.id)
+    const active=member.active&&!['completed','cancelled'].includes(p.status)&&!['completed','cancelled'].includes(state?.phase??'')
+    return [{p,member,state,active,date:orderHistoryDate(state,member,p.deadline)}]
+  }).sort((a,b)=>Number(b.active)-Number(a.active)||(Date.parse(b.date.value??'')||0)-(Date.parse(a.date.value??'')||0))
+  return <div className="baef-scroll"><div className="bv-page live-orders"><span className="bv-eyebrow">함께한 한 끼의 기록</span><h1 className="bv-screen-heading">내 주문</h1>{!s.session?<div className="bv-empty"><Icon name="bag" size={32}/><h2>로그인하고 내 주문을 확인해요</h2><button className="baef-button" onClick={()=>s.setLoginOpen(true)}>로그인</button></div>:<div className="live-order-history">{rows.map(({p,member,state,active,date},index)=>{
+    const image=liveStorePhoto(p.restaurant),target=member.status==='withdrawn'||state?.phase==='cancelled'?'payment':member.status==='accepted'?'order':'detail'
+    const basket=d.baskets.find(b=>b.post_id===p.id&&b.user_id===s.session?.user.id),mine=o.people.find(v=>v.post_id===p.id&&v.user_id===s.session?.user.id)
+    const items=basket?.items??[],menu=items.slice(0,2).map(i=>`${i.name} ${i.quantity}개`).join(' · ')+(items.length>2?` 외 ${items.length-2}종`:'')
+    const bill=mine&&state?.phase!=='menu'?`내 금액 ${money(orderDue(mine))}`:basket?`내 메뉴 ${money(basket.total)}`:''
+    return <div key={p.id}>{(index===0||rows[index-1].active!==active)&&<h2 className="baef-section-title">{active?'진행 중':'지난 주문'}</h2>}<article className="baef-order-list-item"><button onClick={()=>{s.selectPost(s.numberFor(p.id));push(target)}}>{image&&<img src={image} alt=""/>}<span><small data-active={active}>{member.status==='pending'&&member.active?'수락 대기':member.status==='rejected'?'신청 거절':member.status==='withdrawn'?'참가 취소':state?phaseLabel[state.phase]:active?'모집 중':'참가 종료'}</small><h2>{displayStoreName(p.restaurant)}</h2><p>{p.member_count}명 · {p.meeting}</p><p className="live-order-history-date">{date.label} · {date.value?timeLabel(date.value):'날짜 확인 중'}</p><p className="live-order-history-menu">{menu||'아직 담은 메뉴가 없어요'}{bill&&<><br/><b>{bill}</b></>}</p></span><Icon name="chevron" size={20}/></button><CancelOrderControl postId={p.id}/></article></div>
+  })}{!rows.length&&<div className="bv-empty"><Icon name="bag" size={32}/><h2>아직 함께한 주문이 없어요</h2><p>먹고 싶은 메뉴가 있는 모집을 찾아보세요.</p><button className="baef-button" onClick={()=>push('main')}>모집 둘러보기</button></div>}</div>}</div></div>
 }

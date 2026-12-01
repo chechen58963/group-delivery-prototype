@@ -13,7 +13,7 @@ import './platform-checkout.css'
 import CheckoutChangeNotice from './CheckoutChangeNotice'
 import { supabase } from './supabase'
 import { useNow } from './useNow'
-import { PAYMENT_REMINDER_DELAY, paymentWaitLabel, paymentWaitSeconds } from './checkoutFeedback'
+import { PAYMENT_REMINDER_DELAY, paymentWaitLabel, paymentWaitSeconds, platformRefundRecord } from './checkoutFeedback'
 
 export default function PlatformPayment({ pop, push }: { pop: () => void; push: (screen: Screen) => void }) {
   const o = useDeliveryLifecycle(), s = useSharedDelivery(), d = useMenuDiscovery()
@@ -56,6 +56,13 @@ export default function PlatformPayment({ pop, push }: { pop: () => void; push: 
   const changed = !!checkout && checkout.amount !== amount
   const basket = d.baskets.find(b => b.post_id === o.selectedId && b.user_id === o.uid)
   const unpaid = people.filter(p => !platformPaid(p))
+  const refunds=o.orderPeople.filter(p=>o.owner||p.user_id===o.uid).flatMap(person=>{
+    const record=platformRefundRecord(person)
+    return record?[{person,...record}]:[]
+  })
+  const refundCard=(refund:typeof refunds[number])=><section className="platform-refund" key={refund.person.user_id}>
+    <Icon name="check" size={18}/><div><b>{s.nickname(refund.person.user_id)} · {refund.amount!=null?`${money(refund.amount)} `:''}{refund.historical?'이전 결제 환불':'환불 완료'}</b><p>{new Date(refund.at).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})} · 결제한 수단으로 환불했어요.</p></div>
+  </section>
   const waitSeconds = paymentWaitSeconds(mine?.platform_paid_at, now)
   const currentReminder = reminder.key === reminderKey ? reminder : null
   const reminderReason = currentReminder?.sentAt ? '이번 결제의 확인 요청을 보냈어요.'
@@ -127,9 +134,8 @@ export default function PlatformPayment({ pop, push }: { pop: () => void; push: 
         <div className="platform-order-note"><Icon name="bag" size={22} /><p>모든 결제가 모이면<br /><b>{displayStoreName(o.post.restaurant)}에 한 번에 주문해요.</b></p></div>
         <p className="baef-muted">가게로 주문이 전달되기 전까지 취소할 수 있어요. 참가 인원이 바뀌면 결제 금액을 돌려드리고 새 금액으로 다시 확인해요.</p>
       </>}
-      {o.orderPeople.filter(p => p.platform_refunded_at && p.refunded_amount > 0 && (o.owner || p.user_id === o.uid)).map(p => <section className="platform-refund" key={p.user_id}>
-        <Icon name="check" size={18} /><div><b>{s.nickname(p.user_id)} · {p.platform_refund_amount ? `${money(p.platform_refund_amount)} ` : ''}환불 완료</b><p>결제한 수단으로 환불했어요.</p></div>
-      </section>)}
+      {refunds.filter(r=>!r.historical).map(refundCard)}
+      {refunds.some(r=>r.historical)&&<details className="baef-order-details platform-refund-history"><summary>이전 취소·환불 내역 {refunds.filter(r=>r.historical).length}건</summary>{refunds.filter(r=>r.historical).map(refundCard)}</details>}
       {cancelled && <button className="baef-button secondary" onClick={() => push('orders')}>내 주문으로</button>}
     </div></div>
     {!cancelled && <footer className="live-workflow-footer">

@@ -30,3 +30,14 @@ export function platformRefundChanged(before: {platform_refunded_at?: string | n
     before.platform_refunded_at !== after.platform_refunded_at &&
     typeof before.refunded_amount === 'number' && after.refunded_amount > before.refunded_amount
 }
+
+export function platformRefundRecord(person: RefundPerson & Pick<OrderPerson,'refunded_amount'>) {
+  const refundedAt=Date.parse(person.platform_refunded_at??'')
+  if(person.refunded_amount<=0||!Number.isFinite(refundedAt))return null
+  const paidAt=Date.parse(person.platform_paid_at??'')
+  return {
+    at:person.platform_refunded_at!,
+    historical:Number.isFinite(paidAt)&&paidAt>=refundedAt,
+    amount:person.platform_refund_amount&&person.platform_refund_amount>0?person.platform_refund_amount:null,
+  }
+}

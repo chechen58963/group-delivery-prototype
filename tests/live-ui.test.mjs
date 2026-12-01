@@ -19,7 +19,7 @@ const mocks = {
   './SharedDelivery': { useSharedDelivery: () => shared },
   './MenuDiscoveryContext': { useMenuDiscovery: () => discovery, FOOD_CHOICES: [{ id: 'coffee', name: '커피' }, { id: 'burger', name: '햄버거' }, { id: 'sandwich', name: '샌드위치' }], areaName: () => '충남대 정문', money: n => n.toLocaleString('ko-KR') + '원', formatWindow: () => '오늘 18:00' },
   './MenuDiscovery': { LocationChoice: placeholder('위치 설정'), StoreSheet: placeholder('메뉴 선택'), BasketEditor: placeholder('메뉴 편집'), SmallIcon: placeholder('아이콘') },
-  './WalkingRewards': { WalkingRewardDetails: placeholder('이동 포인트'), WalkingRewardWallet: placeholder('포인트 지갑'), WalkingRewardReceipt: placeholder('수령 포인트'), WalkingReceiptAction: placeholder('내 음식 수령 완료') },
+  './WalkingRewards': { WalkingRewardDetails: placeholder('이동 포인트'), WalkingRewardWallet: placeholder('포인트 지갑'), WalkingRewardReceipt: placeholder('수령 포인트'), WalkingReceiptAction: placeholder('내 음식 수령 완료'), WalkingDepartureAction: placeholder('이동 기록 시작') },
   './AppPreferences': { usePreferences: () => ({ currentLocation: {} }) },
   './RecruitmentProgress': { default: placeholder('모집 진행') },
 }
@@ -57,7 +57,7 @@ function reset() {
   const post = { id: 1000000, sharedId: raw.id, restaurant: raw.restaurant, status: 'recruiting', currentMembers: 1, maxMembers: 2, category: '카페', deadline: '20분 뒤', description: '같이 주문해요' }
   shared = { session: { user: { id: 'me' } }, allowed: true, ready: true, initializing: false, rawPosts: [raw], posts: [post], members: [], active: false, activeTx: null, me: { nickname: '테스터' }, nickname: id => id === 'me' ? '테스터' : '리더', numberFor: () => 1000000 }
   discovery = { preferencesReady: true, listScroll: { current: 0 }, matchLocation: { lat: raw.pickup_lat, lng: raw.pickup_lng }, catalog: [{ store_name: raw.restaurant, menu_key: 'coffee', goal_amount: 8000, menus: [{ id: 1, name: '카페 아메리카노', price: 3200 }] }], browseCategory: 'all', browseRange: 'all', browseView: 'list', search: '', sort: 'recent', intent: null, error: '', baskets: [], setBrowseRange() {}, saveListScroll() {} }
-  lifecycle = { states: [], members: [], reviews: [], reputations: [], reports: [], orderPeople: [], state: null, post: null, mine: null, owner: false, uid: 'me', selectedId: 'room-1', error: '', busy: false, reputation: () => undefined }
+  lifecycle = { states: [], people: [], members: [], reviews: [], reputations: [], reports: [], orderPeople: [], state: null, post: null, mine: null, owner: false, uid: 'me', selectedId: 'room-1', error: '', busy: false, reputation: () => undefined }
 }
 test('connected discovery renders actual fees, slots and store data without generated sample rooms', () => {
   reset()
@@ -165,6 +165,30 @@ test('order history is restricted to memberships of the current account', () => 
   shared.members.push({ post_id: 'room-1', user_id: 'me', status: 'pending', active: true })
   assert.match(render(LiveOrders), /수락 대기/)
 })
+
+test('all-store browsing offers joining existing rooms without presenting the recruitment wizard',()=>{
+ reset()
+ const html=renderToStaticMarkup(React.createElement(LiveStorePicker,{browse:true,push(){},pop(){}}))
+ assert.match(html,/모든 가게/)
+ assert.match(html,/열린 모집에 참가하거나 새 모집을 시작/)
+ assert.doesNotMatch(html,/1 \/ 3 · 가게 선택/)
+})
+
+test('ongoing orders precede newer history and show my menu, amount and a labelled date',()=>{
+ reset()
+ shared.rawPosts.push({...shared.rawPosts[0],id:'past',restaurant:'더벤티',status:'completed',deadline:'2026-12-10T09:00:00Z'})
+ shared.members=[{post_id:'room-1',user_id:'me',status:'accepted',active:true},{post_id:'past',user_id:'me',status:'accepted',active:false}]
+ lifecycle.states=[{post_id:'room-1',phase:'payment'},{post_id:'past',phase:'completed',platform_submitted_at:'2026-12-10T08:00:00Z'}]
+ discovery.baskets=[{post_id:'room-1',user_id:'me',total:3200,items:[{name:'카페 아메리카노',quantity:1}]}]
+ lifecycle.people=[{post_id:'room-1',user_id:'me',food_total:3200,fee:1500,coupon_discount:0}]
+ const html=render(LiveOrders)
+ assert.ok(html.indexOf('진행 중')<html.indexOf('지난 주문'))
+ assert.ok(html.indexOf('이디야커피')<html.indexOf('더벤티'))
+ assert.match(html,/카페 아메리카노 1개/)
+ assert.match(html,/내 금액 4,700원/)
+ assert.match(html,/모집 마감 ·/)
+ assert.match(html,/주문 ·/)
+})
 function prepareOrder() {
   reset()
   shared.members = [{ id: 'member1', post_id: 'room-1', user_id: 'me', status: 'accepted', active: true }, { id: 'member2', post_id: 'room-1', user_id: 'other', status: 'accepted', active: true }]
@@ -269,9 +293,9 @@ test('agreed nearby pickup shows my actual delivery fee before payment',()=>{
 test('pickup acknowledgement explains grace before confirming and shows remaining time after',()=>{
  prepareOrder();lifecycle.owner=false;lifecycle.state.phase='arrived';lifecycle.state.arrived_at=new Date().toISOString()
  lifecycle.mine={};let html=render(OrderReceipt)
- assert.match(html,/수령 여유 시간 10분/);assert.match(html,/수령 가능 안내 확인/)
+ assert.match(html,/수령 여유 시간 10분/);assert.match(html,/수령 안내를 읽었어요/)
  lifecycle.mine.pickup_notice_seen_at=new Date().toISOString();html=render(OrderReceipt)
- assert.match(html,/수령 여유 시간/);assert.match(html,/안내 확인/);assert.doesNotMatch(html,/>수령 가능 안내 확인</)
+ assert.match(html,/수령 여유 시간/);assert.match(html,/안내 확인/);assert.doesNotMatch(html,/>수령 안내를 읽었어요</)
 })
 
 function prepareSuggestion(){
@@ -303,7 +327,7 @@ test('preference editor exposes the three flexibility levels and a time-limited 
  prepareSuggestion();discovery.matchLocation={lat:36.3621,lng:127.3444}
  const html=render(OrderWishEditor)
  assert.match(html,/꼭 이 가게·메뉴/);assert.match(html,/다른 가게도 괜찮아요/);assert.match(html,/비슷한 메뉴도 괜찮아요/)
- assert.match(html,/15분 동안 유효/);assert.match(html,/지금 주문할 조합 찾기/)
+ assert.match(html,/10분 동안 찾아요/);assert.match(html,/5분은 주문 준비/);assert.match(html,/지금 주문할 조합 찾기/)
  assert.match(html,/이디야커피/)
  assert.doesNotMatch(html,/name="wish-store"[^>]*checked=/)
  assert.match(html,/disabled=""[^>]*>지금 주문할 조합 찾기/)
@@ -368,6 +392,17 @@ test('a paid platform participant waits without another pay button',()=>{
   assert.match(html,/1 \/ 2명 완료/)
   assert.match(html,/내 결제 완료 · 다른 배프의 결제를 기다려요/)
   assert.doesNotMatch(html,/>5,700원 결제하기</)
+})
+
+test('repayment shows an older refund only inside dated collapsed history',()=>{
+  preparePayment();lifecycle.state.checkout_mode='platform'
+  Object.assign(lifecycle.mine,{platform_refunded_at:'2026-11-24T05:00:00Z',platform_refund_amount:5700,refunded_amount:5700,confirmed_amount:11400,platform_paid_at:'2026-11-24T06:00:00Z'})
+  const html=render(OrderPayment)
+  assert.match(html,/결제 완료/)
+  assert.match(html,/<details class="baef-order-details platform-refund-history"><summary>이전 취소·환불 내역 1건/)
+  assert.match(html,/5,700원 이전 결제 환불/)
+  assert.match(html,/2026\. 11\. 24\./)
+  assert.doesNotMatch(html,/참가 인원이 바뀌어 기존 결제를 환불했어요|5,700원 환불 완료/)
 })
 
 test('a withdrawn platform participant sees their refund without payment or manual bank controls',()=>{

@@ -65,8 +65,22 @@ export function WalkingRewardDetails(){
   const w=useWalkingRewards(),o=useDeliveryLifecycle()
   const reward=w.rewards.find(p=>p.post_id===o.selectedId)
   if(!o.post||!o.members.some(m=>m.user_id===o.uid))return null
-  const status=w.gps.record?.post===o.selectedId&&w.gps.recording?'GPS 기록 중':reward?`${walkDistance(reward.meters)} 누적${reward.points>0?` · +${reward.points}P`:''}`:o.mine?.received_at?'수령 완료':'GPS 자동 기록'
+  const record=w.gps.record?.post===o.selectedId?w.gps.record:null
+  const status=reward?`${walkDistance(reward.meters)} 누적${reward.points>0?` · +${reward.points}P`:''}`:o.mine?.received_at?'수령 완료':o.state?.nearby_agreed&&o.state.nearby_requester===o.uid?'내 근처 수령 · 이동 0m':record&&w.gps.status==='locating'?'GPS 위치 확인 중':record&&w.gps.recording&&w.gps.status==='recording'?'GPS 기록 중':record&&w.gps.status==='limit'?'이동 한도 400m 기록 완료':record&&w.gps.status==='error'?'위치 확인 필요':record?'이동 기록 일시 중지':'이동 기록 시작 전'
   return <details className="baef-info-details baef-walk-details"><summary><span>이번 모임 포인트</span><small>{w.error?'불러오기 오류 · 확인':!w.ready?'불러오는 중…':status}</small></summary><div className="baef-info-content"><WalkingRewardPlan/></div></details>
+}
+export function WalkingDepartureAction(){
+  const w=useWalkingRewards(),o=useDeliveryLifecycle()
+  const record=w.gps.record?.post===o.selectedId?w.gps.record:null
+  if(!o.post||!o.mine||o.mine.received_at||!o.members.some(m=>m.user_id===o.uid)||!['ordered','delivering','arrived'].includes(o.state?.phase??''))return null
+  if(o.state?.nearby_agreed&&o.state.nearby_requester===o.uid)return <p className="baef-muted">내 근처에서 받기 · 이동 기록은 0m예요.</p>
+  if(record&&record.meters>=400)return <p className="baef-muted">이번 모임의 이동 적립 한도 400m를 기록했어요.</p>
+  const recording=!!record&&w.gps.recording
+  const status=record&&w.gps.status==='locating'?'GPS 위치 확인 중':recording&&w.gps.status==='recording'?'GPS 기록 중':record&&w.gps.status==='error'?'위치 확인 필요':record?'이동 기록 일시 중지':'이동 기록 시작 전'
+  return <section className="baef-departure-action" aria-label="수령 이동 기록">
+    <div><b>{status}{record?` · ${walkDistance(record.meters)}`:''}</b><p>{record?w.gps.message:'수령하러 출발할 때 눌러 주세요. 화면을 열어 둔 동안 거리를 기록해요.'}</p></div>
+    <button className="baef-button secondary" onClick={()=>recording?w.gps.stop('기록을 멈췄어요. 다시 출발하면 이어서 기록해요.'):w.gps.start(o.post!.id)}>{recording?'이동 기록 멈추기':record&&w.gps.status==='error'?'GPS 다시 시도':record?'이어서 이동 기록':'수령하러 출발 · GPS 기록'}</button>
+  </section>
 }
 // This is supporting information. The receipt action is rendered separately in
 // the order page footer, so expanding reward details is never a prerequisite.
@@ -108,7 +122,7 @@ export function WalkingRewardPlan({receipt=false}:{receipt?:boolean}={}){
   if(!o.post||!o.members.some(m=>m.user_id===o.uid))return null
   return <section className="baef-walk-card"><div className="baef-section-title"><h2>이번 모임 포인트</h2><span>{rewardPolicy(w)}</span></div>
     {reward?<><p>이번 모임에서 <b>{walkDistance(reward.meters)}</b>를 누적했어요.</p>{reward.points>0&&<strong className="baef-walk-earned">이번 거래 적립 · +{reward.points}P</strong>}{(reward.leader_bonus??0)>0&&<p className="baef-leader-breakdown">완료·이동 {reward.points-(reward.leader_bonus??0)}P + 리더 추가 {reward.leader_bonus}P</p>}</>:<>
-      <p>자동 기록한 이동 <b aria-live="polite">{walkDistance(meters)}</b>{recording&&' · 기록 중'}</p>
+      <p>기록한 이동 <b aria-live="polite">{walkDistance(meters)}</b>{recording&&' · 기록 중'}</p>
       {nearRequester?<p className="baef-muted">내 근처에서 받기를 요청한 사람은 0m로 기록해요.</p>:<>
         {mine&&mine.meters>=400?<p className="baef-muted">이번 모임의 이동 적립 한도 400m를 기록했어요.</p>:canRecord?<><button className="baef-button secondary" onClick={()=>recording?w.gps.stop('기록을 멈췄어요. 다시 출발하면 이어서 기록해요.'):w.gps.start(o.post!.id)}>{recording?'이동 기록 멈추기':mine?'이어서 이동 기록':'수령하러 출발 · GPS 기록'}</button><p role="status" className="baef-muted">{mine?w.gps.message:'출발 버튼을 누르면 이동거리를 자동으로 기록해요.'}</p></>:!o.mine?.received_at&&<p className="baef-muted">주문이 완료되면 출발 버튼으로 GPS 기록을 시작할 수 있어요.</p>}
         <p className="baef-muted">화면을 열어 둔 동안 기록해요. 위치 오차가 큰 구간은 제외하며, 한 모임에 최대 400m까지 반영해요.</p>

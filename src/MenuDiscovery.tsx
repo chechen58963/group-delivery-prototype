@@ -1,4 +1,7 @@
 import {displayStoreName} from './storeNames'
+import Icon from './ui/Icon'
+import {matchingOfferAvailable,orderNotificationKind} from './discoveryClarity'
+import './discovery-clarity.css'
 import {LeaderRewardBenefit} from './WalkingRewards'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { usePreferences } from './AppPreferences'
@@ -54,9 +57,9 @@ export function LocationChoice(){
   }
   const active=d.matchLocation
   return <>
-    <button className="baef-location" onClick={()=>{setOpen(true);setPickMap(false);setFeedback('')}} aria-label="출발 위치와 수령 지역 설정"><SmallIcon name="pin"/><span>{originName(d.matchLocation)}</span><span aria-hidden="true">⌄</span></button>
+    <button className="baef-location" onClick={()=>{setOpen(true);setPickMap(false);setFeedback('')}} aria-label="내 출발점과 메뉴 알림 지역 설정"><SmallIcon name="pin"/><span>{originName(d.matchLocation)}</span><span aria-hidden="true">⌄</span></button>
     <button className="baef-origin-summary" onClick={()=>setOpen(true)}>{active?`${d.manualLocation?'지도에서 정한 출발점 사용 중':'GPS 출발점 사용 중'} · 위치 확인 ›`:'출발 위치를 설정하면 가까운 모집을 찾을 수 있어요 ›'}</button>
-    {open&&<div className="baef-overlay" role="dialog" aria-modal="true" aria-labelledby="pickup-title" onKeyDown={e=>{if(e.key==='Escape'){if(pickMap)setPickMap(false);else setOpen(false)}}}><section className={`baef-sheet baef-small-sheet ${pickMap?'baef-location-map-sheet':''}`}><div className="baef-sheet-title"><h2 id="pickup-title">{pickMap?'내 출발 위치 선택':'출발 위치와 수령 지역'}</h2><button className="baef-icon-button" aria-label="수령 지역 닫기" onClick={()=>setOpen(false)}><SmallIcon name="close"/></button></div>
+    {open&&<div className="baef-overlay" role="dialog" aria-modal="true" aria-labelledby="pickup-title" onKeyDown={e=>{if(e.key==='Escape'){if(pickMap)setPickMap(false);else setOpen(false)}}}><section className={`baef-sheet baef-small-sheet ${pickMap?'baef-location-map-sheet':''}`}><div className="baef-sheet-title"><h2 id="pickup-title">{pickMap?'내 출발 위치 선택':'내 출발점 설정'}</h2><button className="baef-icon-button" aria-label="위치 설정 닫기" onClick={()=>setOpen(false)}><SmallIcon name="close"/></button></div>
       {pickMap?<>
         <p className="baef-muted">지도를 눌러 출발점을 찍어 주세요. 지도를 움직인 뒤 중심점을 선택해도 돼요.</p>
         <Suspense fallback={<p role="status">지도 불러오는 중…</p>}><MatchLocationPicker point={point} onChange={setPoint}/></Suspense>
@@ -64,15 +67,15 @@ export function LocationChoice(){
         <button className="baef-button" disabled={!point} onClick={()=>{if(!point)return;requestVersion.current++;d.setMatchLocation(point);setGPSAttempted(false);setPickMap(false);setFeedback('지도에서 고른 출발 위치를 적용했어요.')}}>이 위치를 출발점으로 사용</button>
         <button className="baef-button secondary" onClick={()=>setPickMap(false)}>선택 취소</button>
       </>:<>
-        <p className="baef-muted">내 출발점은 거리 계산에, 주문 예정 지역은 메뉴 알림에 사용해요.</p>
-        {PICKUP_AREAS.map(a=><button key={a.id} className={`baef-area-option ${a.id===d.area?'selected':''}`} onClick={()=>d.setArea(a.id)}><span><b>{a.name}</b><small>{a.detail}</small></span><span>{a.id===d.area?'✓':'›'}</span></button>)}
-        <div className="baef-active-origin"><b>{active?`적용된 출발 위치 · ${d.manualLocation?'지도 선택':'현재 위치'}`:'출발 위치를 설정해 주세요'}</b>{active&&<p>{active.lat.toFixed(5)}, {active.lng.toFixed(5)}{!d.manualLocation&&currentLocation.coordinates&&<><br/>마지막 확인 {new Date(currentLocation.coordinates.updatedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}<br/>GPS 정확도 약 {Math.ceil(currentLocation.coordinates.accuracy)}m{currentLocation.coordinates.accuracy>100&&' · 오차가 크면 지도에서 위치를 지정해 주세요.'}</>}</p>}<small>수령 지역과 별도로, 이 출발점을 기준으로 거리를 계산해요.</small></div>
+        <section className="baef-location-section"><h3>거리 계산에 쓸 내 출발점</h3><p>내가 출발할 위치예요. 모집까지의 거리와 400m 조건에 바로 반영돼요. 실제로 음식을 받을 장소는 각 모임에서 따로 정해요.</p>
+        <div className="baef-active-origin"><b>{active?`적용된 출발 위치 · ${d.manualLocation?'지도 선택':'현재 위치'}`:'출발 위치를 설정해 주세요'}</b>{active&&<p>{active.lat.toFixed(5)}, {active.lng.toFixed(5)}{!d.manualLocation&&currentLocation.coordinates&&<><br/>마지막 확인 {new Date(currentLocation.coordinates.updatedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}<br/>GPS 정확도 약 {Math.ceil(currentLocation.coordinates.accuracy)}m{currentLocation.coordinates.accuracy>100&&' · 오차가 크면 지도에서 위치를 지정해 주세요.'}</>}</p>}<small>이 출발점으로 모집의 수령점까지 거리를 계산해요.</small></div>
         {active&&<div className="baef-origin-preview"><Suspense fallback={<p role="status">출발 위치 지도 불러오는 중…</p>}><BrowseMap pins={[{id:'origin',point:{x:0,y:0},coordinates:active,label:'내 출발 위치',symbol:'나',kind:'me'}]} onSelect={()=>{}} title="현재 적용된 내 출발 위치" center={active}/></Suspense></div>}
         <button disabled={currentLocation.loading} className="baef-button secondary" onClick={()=>void useGPS()}><SmallIcon name="pin"/>{currentLocation.loading?'현재 위치 확인 중…':'현재 위치 사용'}</button>
         <button className="baef-button secondary" onClick={()=>{requestVersion.current++;setPoint(d.matchLocation);setPickMap(true)}}>지도에서 내 출발 위치 지정</button>
         {feedback&&<p className="baef-origin-saved" role="status">{feedback.includes('적용했어요')?'✓ ':''}{feedback}{feedback.includes('적용했어요')&&' 모집글 거리에 반영돼요.'}</p>}
-        {currentLocation.error&&(gpsAttempted||!d.manualLocation)&&<p role="alert" className="baef-error">{currentLocation.error}</p>}
-        <button className="baef-button" onClick={()=>setOpen(false)}>설정 완료</button>
+        {currentLocation.error&&(gpsAttempted||!d.manualLocation)&&<p role="alert" className="baef-error">{currentLocation.error.replace('직접 입력해 주세요.','지도에서 출발점을 지정해 주세요.')}</p>}
+        </section><details className="baef-location-section"><summary>메뉴 알림 지역 · {areaName(d.area)}</summary><p>메뉴 알림에 사용할 희망 지역이에요. 바꿔도 위의 출발점이나 모임의 수령 장소는 이동하지 않아요. 선택 즉시 적용돼요.</p>{PICKUP_AREAS.map(a=><button key={a.id} className={`baef-area-option ${a.id===d.area?'selected':''}`} onClick={()=>d.setArea(a.id)}><span><b>{a.name}</b><small>{a.detail}</small></span><span>{a.id===d.area?'✓':'›'}</span></button>)}</details>
+        <button className="baef-button" onClick={()=>setOpen(false)}>닫기</button>
       </>}
     </section></div>}
   </>
@@ -220,7 +223,24 @@ export function BasketEditor({postId}:{postId:string}){
 
 export function MenuAlerts({close,push}:{close:()=>void;push:(s:Screen)=>void}){
   const d=useMenuDiscovery(),s=useSharedDelivery()
-  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('')
+  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState(''),[matchError,setMatchError]=useState(''),[openingMatch,setOpeningMatch]=useState(false)
+  const matchLock=useRef(false)
+  const openMatch=async(match:{store:string;ids:string[]})=>{
+    if(matchLock.current)return
+    matchLock.current=true;setOpeningMatch(true);setMatchError('')
+    try{
+      if(d.suggestionsReady){
+        const offer=d.suggestions.find(v=>v.store===match.store&&matchingOfferAvailable(v))
+        if(!offer){setMatchError('이 조합은 만료됐거나 상대의 조건이 바뀌었어요. 최신 조합을 확인해 주세요.');return}
+        if(!await d.startSuggestedOrder(offer)){setMatchError('조합이 바뀌었거나 준비하지 못했어요. 최신 조합을 확인하고 다시 선택해 주세요.');return}
+      }else{
+        if(!d.intent||!d.matches.some(v=>v.store_name===match.store&&Number(v.people_count)>0)){setMatchError('이 조합은 더 이상 이용할 수 없어요. 최신 조건으로 다시 찾아 주세요.');return}
+        d.startMatchingRoom(match.store)
+      }
+      await d.readAlerts(match.ids);close();push('create')
+    }catch{setMatchError('조합을 열지 못했어요. 최신 조합을 확인하고 다시 시도해 주세요.')}
+    finally{matchLock.current=false;setOpeningMatch(false)}
+  }
   const unread=d.alerts.filter(n=>!n.read_at).length+s.notifications.filter(n=>!n.read).length
   const remove=async(menuIds:string[],orderIds:number[])=>{
     if(deleting)return
@@ -228,11 +248,11 @@ export function MenuAlerts({close,push}:{close:()=>void;push:(s:Screen)=>void}){
     try{if(menuIds.length&&!await d.deleteAlerts(menuIds)){setDeleteError('알림을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');return}if(orderIds.length)s.deleteNotifications(orderIds)}finally{setDeleting(false)}
   }
   const entries=[
-    ...matchPrompts(d.alerts,d.matches).map(match=>({key:`match:${match.store}`,time:new Date(match.createdAt).getTime(),remove:()=>void remove(match.ids,[]),view:<button className={`baef-alert-item ${match.unread?'unread':''}`} onClick={()=>void (async()=>{await d.readAlerts(match.ids);if(d.suggestionsReady){const offer=d.suggestions.find(v=>v.store===match.store);if(!offer||!await d.startSuggestedOrder(offer))return}else d.startMatchingRoom(match.store);close();push('create')})()}><span className="baef-alert-symbol"><SmallIcon name="people"/></span><div><b>함께 주문할 배프 {match.count}명이 있어요</b><p>{displayStoreName(match.store)} · 메뉴와 시간이 겹쳐요.</p><p>모집을 시작해 볼까요? →</p><small>{relativeDateTime(match.createdAt)}</small></div></button>})),
+    ...matchPrompts(d.alerts,d.matches).map(match=>({key:`match:${match.store}`,time:new Date(match.createdAt).getTime(),remove:()=>void remove(match.ids,[]),view:<button className={`baef-alert-item ${match.unread?'unread':''}`} disabled={openingMatch||d.saving} onClick={()=>void openMatch(match)}><span className="baef-alert-symbol"><SmallIcon name="people"/></span><div><b>함께 주문할 배프 {match.count}명이 있어요</b><p>{displayStoreName(match.store)} · 메뉴와 시간이 겹쳐요.</p><p>모집을 시작해 볼까요? →</p><small>{relativeDateTime(match.createdAt)}</small></div></button>})),
     ...d.alerts.filter(n=>n.kind==='group_invite').map(n=>({key:`invite:${n.id}`,time:new Date(n.created_at).getTime(),remove:()=>void remove([n.id],[]),view:<button className={`baef-alert-item ${!n.read_at?'unread':''}`} onClick={()=>{void d.readAlerts([n.id]);if(n.payload.post_id){const p=s.posts.find(p=>p.sharedId===n.payload.post_id);if(p){s.selectPost(p.id);close();push('detail');return}}close();push('list')}}><span className="baef-alert-symbol"><SmallIcon name="people"/></span><div><b>함께 주문할 모집이 열렸어요</b><p>{n.payload.stores.map(displayStoreName).join(' · ')}</p><small>{areaName(n.payload.area)} · {relativeDateTime(n.created_at)}</small></div></button>})),
-    ...s.notifications.map(n=>({key:`order:${n.id}`,time:n.time,remove:()=>void remove([],[n.id]),view:<button className={`baef-alert-item ${!n.read?'unread':''}`} onClick={()=>{s.readNotification(n.id);s.selectPost(n.sharedPostId?s.numberFor(n.sharedPostId):n.postId);close();push(n.target as Screen)}}><span className="baef-alert-symbol"><SmallIcon name="chat"/></span><div><b>{displayStoreName(n.restaurant)}</b><p>{n.text}</p><small>{relativeDateTime(n.time)}</small></div></button>})),
+    ...s.notifications.map(n=>{const kind=orderNotificationKind(n.target,n.text);return {key:`order:${n.id}`,time:n.time,remove:()=>void remove([],[n.id]),view:<button className={`baef-alert-item ${!n.read?'unread':''}`} onClick={()=>{s.readNotification(n.id);s.selectPost(n.sharedPostId?s.numberFor(n.sharedPostId):n.postId);close();push(n.target as Screen)}}><span className="baef-alert-symbol"><Icon name={kind.icon}/></span><div><span className="baef-alert-category">{kind.label}</span><b>{displayStoreName(n.restaurant)}</b><p>{n.text}</p><small>{relativeDateTime(n.time)}</small></div></button>}}),
   ].sort((a,b)=>b.time-a.time)
-  return <section className="baef-alert-panel"><header className="baef-sheet-title"><h1 className="baef-page-title">알림</h1><button className="baef-icon-button" aria-label="알림 닫기" onClick={close}><SmallIcon name="close"/></button></header><div className="baef-alert-toolbar"><span>{unread>0?`읽지 않은 알림 ${unread}개`:'모든 알림을 확인했어요'}</span><div className="baef-alert-actions"><button className="baef-text-action" disabled={!unread||d.saving||deleting} onClick={()=>{const ids=d.alerts.filter(n=>!n.read_at).map(n=>n.id);if(ids.length)void d.readAlerts(ids);s.readAllNotifications()}}>모두 읽음</button><button className="baef-text-action baef-alert-delete-all" disabled={!entries.length||d.saving||deleting} onClick={()=>{if(confirm('알림을 모두 삭제할까요? 삭제한 알림은 복구할 수 없어요.'))void remove(d.alerts.map(n=>n.id),s.notifications.map(n=>n.id))}}>{deleting?'삭제 중…':'전체 삭제'}</button></div></div>{deleteError&&<p className="baef-error" role="alert">{deleteError}</p>}<div className="baef-alert-scroll">
+  return <section className="baef-alert-panel"><header className="baef-sheet-title"><h1 className="baef-page-title">알림</h1><button className="baef-icon-button" aria-label="알림 닫기" onClick={close}><SmallIcon name="close"/></button></header><div className="baef-alert-toolbar"><span>{unread>0?`읽지 않은 알림 ${unread}개`:'모든 알림을 확인했어요'}</span><div className="baef-alert-actions"><button className="baef-text-action" disabled={!unread||d.saving||deleting} onClick={()=>{const ids=d.alerts.filter(n=>!n.read_at).map(n=>n.id);if(ids.length)void d.readAlerts(ids);s.readAllNotifications()}}>모두 읽음</button><button className="baef-text-action baef-alert-delete-all" disabled={!entries.length||d.saving||deleting} onClick={()=>{if(confirm('알림을 모두 삭제할까요? 삭제한 알림은 복구할 수 없어요.'))void remove(d.alerts.map(n=>n.id),s.notifications.map(n=>n.id))}}>{deleting?'삭제 중…':'전체 삭제'}</button></div></div>{deleteError&&<p className="baef-error" role="alert">{deleteError}</p>}{matchError&&<div className="baef-match-expired" role="status"><p>{matchError}</p><button className="baef-text-action" onClick={()=>{d.refresh();close();push('main')}}>최신 조합 보기 →</button></div>}<div className="baef-alert-scroll">
     {entries.map(entry=><div className="baef-alert-row" key={entry.key}>{entry.view}<button className="baef-alert-delete" aria-label="이 알림 삭제" title="알림 삭제" disabled={deleting||d.saving} onClick={entry.remove}><SmallIcon name="close"/></button></div>)}
     {!entries.length&&<div className="baef-empty"><SmallIcon name="bell"/><h3>아직 도착한 알림이 없어요</h3><p>메뉴가 겹치거나 신청이 도착하면<br/>여기에 알려드릴게요.</p></div>}
   </div></section>

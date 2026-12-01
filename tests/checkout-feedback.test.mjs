@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import ts from 'typescript'
 const m={exports:{}}
 new Function('module','exports',ts.transpileModule(readFileSync(new URL('../src/checkoutFeedback.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m,m.exports)
-const {paymentWaitSeconds,paymentWaitLabel,checkoutRefundNotice,platformRefundChanged}=m.exports
+const {paymentWaitSeconds,paymentWaitLabel,checkoutRefundNotice,platformRefundChanged,platformRefundRecord}=m.exports
 const state={phase:'payment',checkout_mode:'platform'}
 const refunded={platform_refunded_at:'2026-11-29T10:00:00Z',platform_paid_at:null,platform_refund_amount:5700,refunded_amount:11400}
 
@@ -34,4 +34,13 @@ test('refund notifications require a new timestamp and a balance change and do n
   assert.equal(platformRefundChanged(refunded,refunded),false)
   assert.equal(platformRefundChanged({platform_refunded_at:'old'},refunded),false)
   assert.equal(platformRefundChanged(undefined,refunded),false)
+})
+
+test('repayment moves only the older refund into history and preserves an unknown refund amount',()=>{
+  assert.deepEqual(platformRefundRecord(refunded),{at:refunded.platform_refunded_at,historical:false,amount:5700})
+  const repaid={...refunded,platform_paid_at:'2026-11-29T10:02:00Z'}
+  assert.equal(platformRefundRecord(repaid).historical,true)
+  assert.equal(platformRefundRecord({...repaid,platform_refund_amount:0}).amount,null)
+  assert.equal(platformRefundRecord({...repaid,platform_refunded_at:'2026-11-29T10:03:00Z'}).historical,false)
+  assert.equal(platformRefundRecord({...repaid,platform_refunded_at:'invalid'}),null)
 })

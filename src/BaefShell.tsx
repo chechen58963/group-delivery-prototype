@@ -1,4 +1,4 @@
-import {platformCheckout} from './platformCheckout'
+import {platformCheckout,platformPaid} from './platformCheckout'
 import {displayStoreName} from './storeNames'
 import ActionFeedback from './ActionFeedback'
 import {WalkingRecordingStatus} from './WalkingRewards'
@@ -115,7 +115,8 @@ export default function BaefShell(){
     {attention&&!alerts&&!s.loginOpen&&<aside className="baef-inline-order-notice" aria-label="확인할 주문 알림"><Icon name="bell" size={21}/><button onClick={()=>{s.readNotification(attention.id);s.selectPost(attention.sharedPostId?s.numberFor(attention.sharedPostId):attention.postId);push(attention.target as Screen)}}><b>{displayStoreName(attention.restaurant)}</b><small>{attention.text}</small><span className="baef-alert-link">내용 확인하기 →</span></button><button aria-label="화면 안내 접기" onClick={()=>setDismissed({uid:s.session?.user.id,through:attention.id})}><Icon name="close" size={16}/></button></aside>}
       {orderGate?<div className="baef-empty">{s.initializing||waitingForOrder||orderAccessBlocked?<p role="status">모임을 불러오는 중이에요.</p>:<><Icon name="bag" size={34}/><h1>로그인하고 모임을 확인해 주세요</h1><p>참가한 모임의 주문 진행과 대화를 이어볼 수 있어요.</p><button className="baef-button" onClick={()=>s.setLoginOpen(true)}>로그인</button><button className="baef-button secondary" onClick={()=>push('main')}>모집 둘러보기</button></>}</div>:<>
       {['menu','payment','delivery','receipt','complete','rating'].includes(screen)&&<OrderProgress push={push}/>}
-      {(screen==='main'||screen==='category'||screen==='list')&&<LiveExplore push={push} compact={screen==='list'}/>}
+      {(screen==='main'||screen==='list')&&<LiveExplore push={push} compact={screen==='list'}/>}
+      {screen==='category'&&<LiveStorePicker browse pop={pop} push={push}/>}
       {screen==='orders'&&<LiveOrders push={push}/>}
       {screen==='create'&&<LiveStorePicker pop={pop} push={push}/>}
       {screen==='detail'&&<GroupDetail pop={pop} push={push}/>}
@@ -152,7 +153,8 @@ function GroupDetail({pop,push}:{pop:()=>void;push:(s:Screen)=>void}){
   const open=p.status==='open'&&new Date(p.deadline).getTime()>Date.now()
   const ownSelection=d.catalog.find(c=>c.store_name===p.restaurant)
   const state=order.states.find(v=>v.post_id===p.id)
-  const next=mine?.active?orderNextStep({role:owner?'leader':'participant',application:mine.status,phase:state?.phase,platform:platformCheckout(state,order.people.filter(v=>v.post_id===p.id)),count:people.length,virtualLeader:s.isVirtual?.(p.owner_id)||p.public_virtual_leader}):null
+  const ownPayment=order.people.find(v=>v.post_id===p.id&&v.user_id===s.session?.user.id)
+  const next=mine?.active?orderNextStep({role:owner?'leader':'participant',application:mine.status,phase:state?.phase,platform:platformCheckout(state,order.people.filter(v=>v.post_id===p.id)),count:people.length,virtualLeader:s.isVirtual?.(p.owner_id)||p.public_virtual_leader,paymentComplete:!!ownPayment&&platformPaid(ownPayment),reviewsAvailable:people.some(m=>m.user_id!==s.session?.user.id&&!s.isVirtual?.(m.user_id))}):null
   // The menu sheet is loaded through the same component used by discovery.
   return <div className="baef-scroll"><div className="baef-page"><button className="baef-back" onClick={pop}><SmallIcon name="back"/>뒤로</button><CancelOrderControl postId={p.id} onCancelled={()=>push('orders')}/><div className="baef-group-head"><span className="baef-tag">{ended?'종료':open?'모집 중':'모집 마감'}</span><span>{p.member_count}/{p.max_members}명</span></div><div className="live-detail-hero">{liveStorePhoto(p.restaurant)&&<img src={liveStorePhoto(p.restaurant)!} alt={`${displayStoreName(p.restaurant)} 메뉴`}/>}<div><StoreBrand name={p.restaurant}/><span className="bv-eyebrow">{p.category} · 함께 주문</span><h1 className="baef-detail-title">{displayStoreName(p.restaurant)}</h1><button className="live-leader-link" onClick={()=>s.session?setProfile(true):s.setLoginOpen(true)}><span className="bv-avatar small">{s.nickname(p.owner_id).slice(0,1)}</span><span>{s.nickname(p.owner_id)} · 리더<small>{order.reputation(p.owner_id)?.rating!=null?`★ ${order.reputation(p.owner_id)!.rating}`:'아직 별점 없음'} · 거래 {order.reputation(p.owner_id)?.trades??0}회</small></span><Icon name="chevron" size={17}/></button></div></div>
     {!mine?.active&&<div className="live-detail-benefit"><Icon name="leaf" size={24}/><span><b>함께 주문하면 배달비 약 {money(p.delivery_fee-Math.ceil(p.delivery_fee/Math.max(2,Math.min(p.max_members,p.member_count+1))))} 절약</b><small>혼자 부담 {money(p.delivery_fee)} → 함께 부담 약 {money(Math.ceil(p.delivery_fee/Math.max(2,Math.min(p.max_members,p.member_count+1))))}</small></span></div>}

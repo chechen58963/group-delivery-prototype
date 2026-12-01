@@ -1,0 +1,11 @@
+.baef-location-section { margin: 20px 0; }
+.baef-location-section h3 { margin: 0 0 7px; font-size: 14px; }
+.baef-location-section p { font-size: 12px; line-height: 1.7; color: var(--baef-muted); }
+.baef-alert-category { display: block; font-size: 11px; font-weight: 600; color: var(--baef-accent); margin-bottom: 5px; }
+.baef-match-expired { margin: 12px 0; padding: 14px; border: 1px solid var(--baef-line); border-radius: 10px; font-size: 13px; line-height: 1.7; }
+.baef-match-window { padding: 12px 0; font-size: 12px; line-height: 1.7; color: var(--baef-muted); }
+.baef-match-window strong { display: block; color: var(--baef-ink); }
+.baef-match-window button { margin-top: 8px; }
+.live-order-history .baef-order-list-item .live-order-history-date { font-size: 12px; color: var(--baef-muted); }
+.live-order-history .baef-order-list-item .live-order-history-menu { font-size: 13px; color: var(--baef-ink); overflow-wrap: anywhere; }
+.live-order-history .baef-order-list-item .live-order-history-date, .live-order-history .baef-order-list-item .live-order-history-menu { margin-top: 7px; line-height: 1.6; }
