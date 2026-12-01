@@ -426,3 +426,11 @@ test('notification center offers separate delete controls for both saved menu al
   assert.match(html,/읽지 않은 알림 2개/)
   assert.match(html,/baef-alert-row/)
 })
+
+test('order history shows the agreed pickup rather than the original undecided placeholder',()=>{
+ reset();shared.rawPosts[0].meeting='참가 후 함께 정하기'
+ shared.members=[{post_id:'room-1',user_id:'me',status:'accepted',active:false}]
+ lifecycle.states=[{post_id:'room-1',phase:'completed',meeting:'충남대 중앙도서관 앞'}]
+ const html=render(LiveOrders)
+ assert.match(html,/충남대 중앙도서관 앞/);assert.doesNotMatch(html,/참가 후 함께 정하기/)
+})
