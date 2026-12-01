@@ -40,7 +40,7 @@ function load(file){
   cache.set(filename,module.exports);return module.exports
 }
 const {orderPreparation}=load('orderPreparation.ts')
-const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace,MeetingTools,OrderMenu,OrderMeeting}=load('OrderScreens.tsx')
+const {OrderDelivery,OrderReceipt,OrderProgress,OrderWorkspace,MeetingTools,OrderMenu,OrderMeeting,OrderPayment}=load('OrderScreens.tsx')
 const {default:StageReview}=load('OrderStageReview.tsx')
 const props={pop(){},push:screen=>pushes.push(screen)}
 const render=(Component,extra={})=>renderToStaticMarkup(React.createElement(Component,{...props,...extra}))
@@ -174,4 +174,23 @@ test('reject only navigates to chat when the shared decision is saved',async()=>
  calls=[];pushes=[];lifecycle.act=async()=>false
  reject.props.onClick();await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(pushes,[])
+})
+
+test('workspace route names keep past stages enabled for completed, delivery and receipt records',()=>{
+ reset()
+ for(const [currentStage,index] of [['complete',5],['delivery',3],['receipt',4],['meeting',1]]){
+ const tree=OrderProgress({...props,currentOnly:true,currentStage,onReview(){}})
+ const buttons=React.Children.toArray(tree.props.children)
+ assert.equal(buttons[index].props['aria-current'],'step')
+ assert.ok(buttons.slice(0,index+1).every(b=>!b.props.disabled))
+ assert.ok(buttons.slice(index+1).every(b=>b.props.disabled))
+ }
+})
+
+test('withdrawn participants always see refunds even when other members reach the place stage',()=>{
+ reset();Object.assign(lifecycle.state,{phase:'menu',meeting_required:true})
+ shared.members=[{post_id:'room',user_id:'me',status:'withdrawn'}]
+ discovery.baskets.push({...discovery.baskets[0],user_id:'other'})
+ const tree=OrderWorkspace(props)
+ assert.ok(React.Children.toArray(tree.props.children).some(c=>c.type===OrderPayment))
 })
