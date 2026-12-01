@@ -24,7 +24,8 @@ import RecruitmentProgress from './RecruitmentProgress'
 import { LiveExplore, LiveOrders, LiveStorePicker, LiveMenuPreferences, liveStorePhoto } from './LiveDiscovery'
 import Icon, { type IconName } from './ui/Icon'
 import StoreBrand from './StoreBrand'
-import {recruitmentPickupLabel,previewMembers,needsAttention} from './userFlow'
+import {recruitmentPickupLabel,previewMembers,needsAttention,recentOrderNotice} from './userFlow'
+import {useNow} from './useNow'
 import {Modal} from './ui/Modal'
 import AuthDialog from './AuthDialog'
 import { PersonProfile } from './OrderScreens'
@@ -84,8 +85,9 @@ export default function BaefShell(){
   const pop=navigation.pop
   const lifecycle=useDeliveryLifecycle()
   const important=s.notifications.filter(n=>!n.read&&needsAttention(n.target,n.text,{uid:s.session?.user.id,post:s.rawPosts.find(p=>p.id===n.sharedPostId),members:s.members.filter(m=>m.post_id===n.sharedPostId),state:lifecycle.states.find(p=>p.post_id===n.sharedPostId),people:lifecycle.people.filter(p=>p.post_id===n.sharedPostId)})).sort((a,b)=>b.time-a.time)
-  const [dismissed,setDismissed]=useState<number|null>(null)
-  const attention=orderScreens.has(screen)?important.find(n=>n.id!==dismissed&&n.sharedPostId===s.selectedRaw?.id):undefined
+  const [dismissed,setDismissed]=useState<{uid:string|undefined;through:number}|null>(null)
+  const now=useNow()
+  const attention=orderScreens.has(screen)?recentOrderNotice(important.filter(n=>n.sharedPostId===s.selectedRaw?.id),now,dismissed?.uid===s.session?.user.id?dismissed?.through:undefined):undefined
   const count=d.alerts.filter(n=>!n.read_at).length+s.notifications.filter(n=>!n.read).length
   const ongoingChat=screen==='chat'&&s.chatReadable
   const requestedOrder=navigation.restore.current??navigation.route.order
@@ -110,7 +112,7 @@ export default function BaefShell(){
     <ActionFeedback message={d.toast||s.notice} close={()=>{d.setToast('');s.setNotice('')}}/>
     <WalkingRecordingStatus/>
     <main id="baef-content" className={`baef-screen bv-content live-content ${showNav?'has-bottom-nav':''}`}>
-    {attention&&!alerts&&!s.loginOpen&&<aside className="baef-inline-order-notice" aria-label="확인할 주문 알림"><Icon name="bell" size={21}/><button onClick={()=>{s.readNotification(attention.id);s.selectPost(attention.sharedPostId?s.numberFor(attention.sharedPostId):attention.postId);push(attention.target as Screen)}}><b>{displayStoreName(attention.restaurant)}</b><small>{attention.text}</small><span className="baef-alert-link">내용 확인하기 →</span></button><button aria-label="화면 안내 접기" onClick={()=>setDismissed(attention.id)}><Icon name="close" size={16}/></button></aside>}
+    {attention&&!alerts&&!s.loginOpen&&<aside className="baef-inline-order-notice" aria-label="확인할 주문 알림"><Icon name="bell" size={21}/><button onClick={()=>{s.readNotification(attention.id);s.selectPost(attention.sharedPostId?s.numberFor(attention.sharedPostId):attention.postId);push(attention.target as Screen)}}><b>{displayStoreName(attention.restaurant)}</b><small>{attention.text}</small><span className="baef-alert-link">내용 확인하기 →</span></button><button aria-label="화면 안내 접기" onClick={()=>setDismissed({uid:s.session?.user.id,through:attention.id})}><Icon name="close" size={16}/></button></aside>}
       {orderGate?<div className="baef-empty">{s.initializing||waitingForOrder||orderAccessBlocked?<p role="status">모임을 불러오는 중이에요.</p>:<><Icon name="bag" size={34}/><h1>로그인하고 모임을 확인해 주세요</h1><p>참가한 모임의 주문 진행과 대화를 이어볼 수 있어요.</p><button className="baef-button" onClick={()=>s.setLoginOpen(true)}>로그인</button><button className="baef-button secondary" onClick={()=>push('main')}>모집 둘러보기</button></>}</div>:<>
       {['menu','payment','delivery','receipt','complete','rating'].includes(screen)&&<OrderProgress push={push}/>}
       {(screen==='main'||screen==='category'||screen==='list')&&<LiveExplore push={push} compact={screen==='list'}/>}

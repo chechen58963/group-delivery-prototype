@@ -20,6 +20,24 @@ test('handled applications and old phase notifications do not remain action prom
  assert.equal(f.needsAttention('payment','old',c),false)
  c.post.status='completed';assert.equal(f.needsAttention('receipt','old',c),false)
 })
+
+test('order banners expire after four seconds without deleting or reading notification history',()=>{
+ const history=Object.freeze([Object.freeze({id:20,time:10000,read:false}),Object.freeze({id:19,time:9000,read:false})])
+ assert.equal(f.recentOrderNotice(history,10001)?.id,20)
+ assert.equal(f.recentOrderNotice([...history],13999)?.id,20)
+ assert.equal(f.recentOrderNotice([...history],14000),undefined)
+ assert.equal(f.recentOrderNotice(history,30000),undefined)
+ assert.deepEqual(history.map(n=>n.read),[false,false])
+ assert.equal(history.length,2)
+})
+
+test('closing a banner also suppresses earlier banners while a new event can still appear',()=>{
+ const older={id:19,time:9000},closed={id:20,time:10000},next={id:21,time:11000}
+ assert.equal(f.recentOrderNotice([closed,older],11001,closed.id),undefined)
+ assert.equal(f.recentOrderNotice([older],11001,closed.id),undefined)
+ assert.equal(f.recentOrderNotice([next,closed,older],11001,closed.id),next)
+ assert.equal(f.recentOrderNotice([{id:22,time:NaN}],11001),undefined)
+})
 test('virtual leader next steps never ask for a bank transfer',()=>{
  const next=g.orderNextStep({role:'participant',application:'accepted',phase:'payment',count:2,virtualLeader:true})
  assert.equal(next.action,'주문 진행하기');assert.doesNotMatch(next.description,/송금|계좌/)

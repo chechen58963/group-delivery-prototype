@@ -36,6 +36,10 @@ export function pickupCandidates(points:{lat:number;lng:number}[]) {
 }
 
 type AttentionContext={uid?:string;post?:{owner_id:string;status:string};members:{user_id:string;status:string;active:boolean}[];state?:{phase:string;checkout_mode?:string;nearby_requester?:string|null;nearby_agreed?:boolean;pickup_mode?:string;pickup_agreed_by?:string[]};people:{user_id:string;claimed_amount:number;confirmed_amount:number;received_at?:string|null}[]}
+export const ORDER_NOTICE_DURATION_MS = 4000
+export function recentOrderNotice<T extends {id:number;time:number}>(notices:T[],now:number,dismissedThrough?:number) {
+  return notices.find(n=>Number.isFinite(n.time)&&n.time<=now&&now-n.time<ORDER_NOTICE_DURATION_MS&&(dismissedThrough==null||n.id>dismissedThrough))
+}
 export function needsAttention(target:string,text:string,c:AttentionContext) {
   if(!c.uid||!c.post||['cancelled','completed'].includes(c.post.status))return false
   const own=c.members.find(m=>m.user_id===c.uid)
